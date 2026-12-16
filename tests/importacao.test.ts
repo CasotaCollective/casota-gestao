@@ -3,6 +3,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { lerSaft, descodificar } from '../src/lib/saft';
 
 const f = (p: string) => readFileSync(new URL(`../supabase/${p}`, import.meta.url), 'utf8');
 const temDados = existsSync(new URL('../supabase/importacao/1_horas_2026.sql', import.meta.url));
@@ -44,6 +45,23 @@ describe.runIf(temDados)('importação de 2026 (base igual à de produção: mig
     for (const { nome, h } of porPessoa) {
       const e = excel.horas.filter((x: any) => x.pessoa === nome && x.horas > 0).reduce((a: number, x: any) => a + x.horas, 0);
       expect(Number(h), nome).toBeCloseTo(e, 2);
+    }
+    // faturação: SAF-T importado por um sócio na app e depois o ficheiro 4
+    const saft = new URL('./fixtures/saft_2026.xml', import.meta.url);
+    if (existsSync(saft) && existsSync(new URL('../supabase/importacao/4_faturacao_2026.sql', import.meta.url))) {
+      await db.exec(`update pessoa set auth_user_id = '00000000-0000-0000-0000-00000000000a' where nome = 'Miguel Ferraz'; grant usage on schema auth to authenticated; grant usage on schema extensions to authenticated;
+        create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`);
+      const s = lerSaft(descodificar(new Uint8Array(readFileSync(saft))));
+      await db.exec(`set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';`);
+      await db.query(`select public.importar_saft($1)`, [JSON.stringify({ ...s, ficheiro: 't', sha256: 't' })]);
+      await db.exec('reset role;');
+      await db.exec(f('importacao/4_faturacao_2026.sql'));
+      const res = (await db.query<{ o_que: string; quantos: string }>(`select 'x' o_que, coalesce(string_agg(distinct coalesce(projeto,'?') || ' (' || fatura || ')', ' | '), '—') quantos from (select 1) z left join lateral (select null::text projeto, null::text fatura) y on true`)).rows;
+      const porAtribuir = Number(await um(`select count(*) from fatura f where not f.anulada and f.classificacao = 'projeto' and not exists (select 1 from fatura_projeto fp where fp.fatura_id = f.id)`));
+      const somaRep = Number(await um(`select sum(valor) from fatura_projeto`)) + Number(await um(`select coalesce(sum(base),0) from fatura where classificacao = 'outro_proveito' and not anulada`));
+      const faturado = Number(await um(`select sum(base) from fatura where not anulada`));
+      console.log('faturas por atribuir depois do ficheiro 4:', porAtribuir, '| atribuído', somaRep, 'de', faturado, res.length);
+      expect(porAtribuir).toBeLessThanOrEqual(2);
     }
   }, 120000);
 });

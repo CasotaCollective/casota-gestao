@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
+import { lerSaft, descodificar } from '../src/lib/saft';
 
 const mig = (f: string) => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8');
 const SOCIO = '00000000-0000-0000-0000-000000000001', COLAB = '00000000-0000-0000-0000-000000000002';
@@ -35,6 +36,7 @@ beforeAll(async () => {
   await db.exec(mig('0011_importacao_2026.sql'));
   await db.exec(mig('0012_banco_ofertas.sql'));
   await db.exec(mig('0013_banco_privado.sql'));
+  await db.exec(mig('0014_fecho_faturacao.sql'));
   await db.exec(`
     insert into pessoa (id, nome, perfil, auth_user_id) values
       (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');
@@ -268,5 +270,37 @@ describe('banco de horas privado', () => {
     expect(Number(((await como(COLAB, `select public.banco_descontos($1, 2027) d`, [adriana])).rows[0] as any).d)).toBe(8);
     const miguel = (await db.query<{ id: string }>(`select id from pessoa where nome='Miguel'`)).rows[0].id;
     expect(((await como(COLAB, `select public.banco_descontos($1, 2027) d`, [miguel])).rows[0] as any).d).toBeNull();
+  });
+});
+
+describe('fecho do mês', () => {
+  it('grava o fecho e o pagamento; não deixa fechar duas vezes; reabrir apaga ambos', async () => {
+    const adriana = (await db.query<{ id: string }>(`select id from pessoa where nome='Adriana'`)).rows[0].id;
+    const p = { extra_semanal: 3, horas_fim_semana: 8, banco_antes: 30, horas_pagas: 9, valor_hora_pago: 5, valor_hora_fds: 10, valor_horas: 45, suplemento_fds: 80, total_a_pagar: 125 };
+    await expect(como(COLAB, `select public.registar_fecho($1, '2027-01-01', $2)`, [adriana, JSON.stringify(p)])).rejects.toThrow(/Só os sócios/);
+    const id = ((await como(SOCIO, `select public.registar_fecho($1, '2027-01-01', $2) id`, [adriana, JSON.stringify(p)])).rows[0] as any).id;
+    const m = await db.query<{ horas: string; data: string }>(`select horas, data::text from movimento_banco where fecho_id = $1`, [id]);
+    expect(m.rows[0]).toEqual({ horas: '9.00', data: '2027-01-31' });
+    await expect(como(SOCIO, `select public.registar_fecho($1, '2027-01-01', $2)`, [adriana, JSON.stringify(p)])).rejects.toThrow(/já está fechado/);
+    await como(SOCIO, `select public.reabrir_fecho($1)`, [id]);
+    expect((await db.query(`select 1 from movimento_banco where fecho_id = $1`, [id])).rows.length).toBe(0);
+  });
+});
+
+const saft = new URL('./fixtures/saft_2026.xml', import.meta.url);
+describe.runIf(existsSync(saft))('faturação: importar SAF-T', () => {
+  it('importa, volta a importar sem duplicar, mantém o projeto atribuído e sugere projetos', async () => {
+    const s = lerSaft(descodificar(new Uint8Array(readFileSync(saft))));
+    const dados = JSON.stringify({ ...s, ficheiro: 'teste.xml', sha256: 'x' });
+    await expect(como(COLAB, `select public.importar_saft($1)`, [dados])).rejects.toThrow(/Só os sócios/);
+    const r1 = ((await como(SOCIO, `select public.importar_saft($1) r`, [dados])).rows[0] as any).r;
+    expect(r1).toMatchObject({ novas: 75, atualizadas: 0 });
+    await como(SOCIO, `insert into fatura_projeto values ('FT 2026/2', 'PROJ-2027-0001-MARE-ALTA', 350)`);
+    const r2 = ((await como(SOCIO, `select public.importar_saft($1) r`, [dados])).rows[0] as any).r;
+    expect(r2).toMatchObject({ novas: 0, atualizadas: 75, recebimentos: 0 });
+    expect((await db.query(`select 1 from fatura_projeto where fatura_id = 'FT 2026/2'`)).rows.length).toBe(1);
+    expect(Number(Object.values((await db.query(`select sum(base) from fatura where not anulada`)).rows[0] as object)[0])).toBeCloseTo(407849.08, 2);
+    expect(Number(Object.values((await db.query(`select count(*) from cliente where saft_id is not null`)).rows[0] as object)[0])).toBe(30);
+    await como(SOCIO, `select * from public.sugestoes_faturas()`);   // corre sem erros
   });
 });

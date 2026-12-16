@@ -29,6 +29,7 @@
     "@react-pdf/renderer": "^4.9.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
+    "fast-xml-parser": "^5.12.1",
     "next": "^15.5.31",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

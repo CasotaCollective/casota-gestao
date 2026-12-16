@@ -55,6 +55,7 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
             ))}
           </div>
         )}
+        {socio && <Link className="btn sm" href="/horas/fecho">Fecho do mês</Link>}
         <Link className="btn sm" href={link({ semana: somarDias(seg, -7) })}>‹ Anterior</Link>
         {seg !== segundaDe(hoje) && <Link className="btn sm" href={link({ semana: undefined })}>Esta semana</Link>}
         <Link className="btn sm" href={link({ semana: somarDias(seg, 7) })}>Seguinte ›</Link>
