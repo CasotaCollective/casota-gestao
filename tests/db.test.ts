@@ -34,6 +34,7 @@ beforeAll(async () => {
   await db.exec(mig('0010_proposta.sql'));
   await db.exec(mig('0011_importacao_2026.sql'));
   await db.exec(mig('0012_banco_ofertas.sql'));
+  await db.exec(mig('0013_banco_privado.sql'));
   await db.exec(`
     insert into pessoa (id, nome, perfil, auth_user_id) values
       (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');
@@ -254,5 +255,18 @@ describe('proposta', () => {
     const v2 = ((await como(SOCIO, `select public.nova_versao($1) v`, [v])).rows[0] as any).v;
     const r = await db.query<{ servico_proposta: string; texto_direitos: string }>(`select servico_proposta, texto_direitos from orcamento_versao where id = $1`, [v2]);
     expect(r.rows[0]).toEqual({ servico_proposta: 'Campanha para TV', texto_direitos: 'Com direitos TV por 1 ano' });
+  });
+});
+
+describe('banco de horas privado', () => {
+  it('a colaboradora não vê pagamentos nem ofertas, mas sabe quanto desconta no banco', async () => {
+    const adriana = (await db.query<{ id: string }>(`select id from pessoa where nome='Adriana'`)).rows[0].id;
+    await db.exec(`insert into movimento_banco (pessoa_id, data, horas, tipo, valor_hora) values ('${adriana}', '2027-02-28', 6, 'pagamento', 5);
+      insert into horas_oferecidas (pessoa_id, projeto_id, horas, data) values ('${adriana}', 'PROJ-2027-0001-MARE-ALTA', 2, '2027-03-01');`);
+    expect((await como(COLAB, `select * from movimento_banco`)).rows.length).toBe(0);
+    expect((await como(COLAB, `select * from horas_oferecidas`)).rows.length).toBe(0);
+    expect(Number(((await como(COLAB, `select public.banco_descontos($1, 2027) d`, [adriana])).rows[0] as any).d)).toBe(8);
+    const miguel = (await db.query<{ id: string }>(`select id from pessoa where nome='Miguel'`)).rows[0].id;
+    expect(((await como(COLAB, `select public.banco_descontos($1, 2027) d`, [miguel])).rows[0] as any).d).toBeNull();
   });
 });

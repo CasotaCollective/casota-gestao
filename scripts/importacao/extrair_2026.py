@@ -1,9 +1,15 @@
 """Lê os Excel oficiais de 2026 (só leitura) e grava os dados brutos em JSON para a importação."""
-import json, sys, datetime, openpyxl
+import json, sys, datetime, os, glob, openpyxl
 UP = sys.argv[1] if len(sys.argv) > 1 else '/mnt/user-data/uploads'
 OUT = sys.argv[2] if len(sys.argv) > 2 else 'scripts/importacao/dados_2026.json'
 iso = lambda d: d.date().isoformat() if isinstance(d, datetime.datetime) else (d.isoformat() if isinstance(d, datetime.date) else None)
 num = lambda x: float(x) if isinstance(x, (int, float)) else None
+
+def achar(padrao):
+    """Aceita os nomes originais ou os de uma nova transferência do Google Sheets (ex.: «Registo_Horas…(1).xlsx»)."""
+    c = sorted(glob.glob(os.path.join(UP, f'*{padrao}*.xlsx')), key=os.path.getmtime)
+    if not c: raise SystemExit(f'Não encontrei o ficheiro «{padrao}» em {UP}')
+    return os.path.basename(c[-1])
 
 def horas(ficheiro):
     wb = openpyxl.load_workbook(f'{UP}/{ficheiro}', read_only=True, data_only=True)
@@ -31,7 +37,17 @@ def despesas(ficheiro):
                     'data_pagamento': iso(g(r, 'Data pagamento fornecedor')), 'tipo_doc': g(r, 'Tipo documento'), 'mes': g(r, 'Mês'), 'ano': g(r, 'Ano')})
     return out
 
-dados = {'horas': horas('8fb90867-Registo_Horas_Casota_Oficial_2026.xlsx') + horas('d462081d-Horas_ADRIANA-2.xlsx'),
-         'despesas': despesas('2c7d1421-Casota_DespesasOperacional_2026_Oficial-2.xlsx')}
+def projetos(ficheiro):
+    """Lista mestra de projetos do ficheiro de horas (TIPO = PROJETO, com ID): projetos novos criados durante dezembro entram sozinhos."""
+    wb = openpyxl.load_workbook(f'{UP}/{ficheiro}', read_only=True, data_only=True)
+    out = []
+    for r in wb['_CASOTA_PROJETOS_GESTAO'].iter_rows(min_row=2, values_only=True):
+        if r and len(r) > 2 and r[0] == 'PROJETO' and r[1] and r[2] and str(r[2]).startswith('PROJ-'):
+            out.append({'id': str(r[2]).strip(), 'nome': str(r[1]).strip(), 'cliente': r[3], 'estado': r[5] if len(r) > 5 else None})
+    return out
+
+F_HORAS, F_ADRIANA, F_DESP = achar('Registo_Horas'), achar('Horas_ADRIANA'), achar('DespesasOperacional')
+print('ficheiros:', F_HORAS, F_ADRIANA, F_DESP)
+dados = {'projetos': projetos(F_HORAS), 'horas': horas(F_HORAS) + horas(F_ADRIANA), 'despesas': despesas(F_DESP)}
 json.dump(dados, open(OUT, 'w'), ensure_ascii=False, default=str)
 print({k: len(v) for k, v in dados.items()})

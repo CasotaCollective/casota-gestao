@@ -91,12 +91,13 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
     );
   }
 
-  const [{ data: regs }, { data: doAno }, { data: movs }, { data: ofertas }] = await Promise.all([
+  const [{ data: regs }, { data: doAno }, { data: movs }, { data: ofertas }, { data: descontosPrivados }] = await Promise.all([
     sb.from('registo_horas').select('id, data, horas, fase, tarefa, projeto_id, atividade_id, projeto(nome), atividade_interna(nome)')
       .eq('pessoa_id', quemId).gte('data', seg).lte('data', dom).order('data').order('id'),
     sb.from('registo_horas').select('data, horas').eq('pessoa_id', quemId).gte('data', `${ano - 1}-12-25`).lte('data', `${ano + 1}-01-07`),
     sb.from('movimento_banco').select('id, data, horas, tipo, nota').eq('pessoa_id', quemId).gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`),
     sb.from('horas_oferecidas').select('id, data, horas, motivo, projeto(nome)').eq('pessoa_id', quemId).gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`),
+    socio ? Promise.resolve({ data: null }) : sb.rpc('banco_descontos', { p_pessoa: quemId, p_ano: ano }),
   ]);
   const movimentos: Movimento[] = [
     ...(movs ?? []).map((m) => ({ tipo: m.tipo as 'pagamento' | 'acerto', id: Number(m.id), data: m.data as string, horas: num(m.horas), texto: (m.nota as string) || (m.tipo === 'acerto' ? 'acerto' : 'horas pagas') })),
@@ -110,7 +111,9 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
   const pct = Math.min(100, (totalSemana / REGRAS_2027.horasSemana) * 100);
   const fechada = dom < hoje;
   const banco = bancoDeHoras((doAno ?? []).map((r) => ({ pessoa: quemId, data: r.data, horas: num(r.horas) })),
-    movimentos.map((m) => ({ pessoa: quemId, data: m.data, horas: m.horas, tipo: m.tipo })), quemId, ano, hoje);
+    socio ? movimentos.map((m) => ({ pessoa: quemId, data: m.data, horas: m.horas, tipo: m.tipo }))
+      : [{ pessoa: quemId, data: `${ano}-01-01`, horas: num(descontosPrivados), tipo: 'acerto' as const }],   // a colaboradora só vê o total
+    quemId, ano, hoje);
   const proprio = quemId === pessoa.id;
   const dataInicial = hoje >= seg && hoje <= dom ? hoje : seg;
 

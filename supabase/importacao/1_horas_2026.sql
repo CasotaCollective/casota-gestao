@@ -5,9 +5,91 @@ begin;
 -- Limpeza dos testes feitos na app antes de 4 de janeiro de 2027
 delete from registo_horas where origem = 'app' and data < '2027-01-04';
 
+-- Projetos da lista mestra do Excel que ainda não existem na app (criados durante dezembro)
+insert into projeto (id, nome, exercicio_origem, tipo, estado)
+select v.id, v.nome, 2026, 'cliente', 'em_producao' from (values
+('PROJ-LEGACY-2026-0001', 'A PORTA - AFTERMOVIE'),
+('PROJ-LEGACY-2026-0002', 'A PORTA - TEASER'),
+('PROJ-LEGACY-2026-0003', 'ALBATROZ - VIDEOCLIPE'),
+('PROJ-LEGACY-2026-0013', 'CCER - CAPÍTULO 2'),
+('PROJ-LEGACY-2026-0016', 'CCER - FONTES SONORAS 3'),
+('PROJ-LEGACY-2026-0017', 'CCER - MAPAS LEIRIA'),
+('PROJ-LEGACY-2026-0018', 'CCER - MDT PROMO'),
+('PROJ-LEGACY-2026-0024', 'CCER - OMNILAB +'),
+('PROJ-LEGACY-2026-0023', 'CCER - OMNILAB 2'),
+('PROJ-LEGACY-2026-0025', 'CCER - REPORT'),
+('PROJ-LEGACY-2026-0033', 'FESTIVAL A PORTA'),
+('PROJ-LEGACY-2026-0040', 'GEOIDE (DRONE)'),
+('PROJ-LEGACY-2026-0044', 'IDiPD - SUPER SITE'),
+('PROJ-LEGACY-2026-0045', 'IDiPD- CAMPANHA VÍDEO'),
+('PROJ-2026-0002-LIVE-MULHERES-SEC-XXI', 'Live Mulheres Sec XXI'),
+('PROJ-2026-0007-MAPAS-LEIRIA', 'MAPAS LEIRIA'),
+('PROJ-2026-0003-GUIMARAES', 'MOSTRA JOVENS CRIADORES'),
+('PROJ-LEGACY-2026-0054', 'POST POST POST'),
+('PROJ-LEGACY-2026-0055', 'RACQUET (AVENÇA)'),
+('PROJ-LEGACY-2026-0004', 'BONS SONS - SPOT'),
+('PROJ-LEGACY-2026-0005', 'CASA VARELA'),
+('PROJ-LEGACY-2026-0006', 'CASA VARELA - CABO DO MUNDO'),
+('PROJ-LEGACY-2026-0007', 'CASA VARELA - FAUSTO'),
+('PROJ-LEGACY-2026-0008', 'CASA VARELA - TACITURNA'),
+('PROJ-LEGACY-2026-0009', 'CCER - ÁGORA'),
+('PROJ-LEGACY-2026-0010', 'CCER - ÁGORA - TEC SOM'),
+('PROJ-LEGACY-2026-0011', 'CCER - ALUGUER LUZES'),
+('PROJ-LEGACY-2026-0070', 'CCER - CAPÍTULO'),
+('PROJ-LEGACY-2026-0012', 'CCER - CAPÍTULO 1'),
+('PROJ-LEGACY-2026-0014', 'CCER - FONTES SONORAS 1'),
+('PROJ-LEGACY-2026-0015', 'CCER - FONTES SONORAS 2'),
+('PROJ-LEGACY-2026-0019', 'CCER - NASCENTES'),
+('PROJ-LEGACY-2026-0020', 'CCER - NASCENTES RESI RUI'),
+('PROJ-LEGACY-2026-0021', 'CCER - NASCENTES TECNICA'),
+('PROJ-LEGACY-2026-0022', 'CCER - OMNILAB 1'),
+('PROJ-LEGACY-2026-0026', 'CCER - SPOT MDT'),
+('PROJ-LEGACY-2026-0027', 'CCER - TEASER NASCENTES'),
+('PROJ-LEGACY-2026-0028', 'CURTA BAIÃO'),
+('PROJ-LEGACY-2026-0029', 'FBAC & SS'),
+('PROJ-LEGACY-2026-0030', 'FBAC + SS (GIJÓN + COURA)'),
+('PROJ-LEGACY-2026-0031', 'FBAC x SOUND PARTICLES'),
+('PROJ-LEGACY-2026-0032', 'FBAC+SALVADOR'),
+('PROJ-LEGACY-2026-0034', 'FILARMONIA - MÚSICA PARA TODOS'),
+('PROJ-LEGACY-2026-0035', 'FLAMINGO'),
+('PROJ-LEGACY-2026-0036', 'FUEL - CHATBOT PONTO VERDE'),
+('PROJ-LEGACY-2026-0037', 'FUEL - IBERDROLA'),
+('PROJ-LEGACY-2026-0038', 'FUEL - PESTANA'),
+('PROJ-LEGACY-2026-0039', 'FUEL - PONTO VERDE'),
+('PROJ-LEGACY-2026-0041', 'GUINÉ'),
+('PROJ-LEGACY-2026-0042', 'HOSPITAL'),
+('PROJ-LEGACY-2026-0043', 'IDiPD - SER INCLUSAO'),
+('PROJ-LEGACY-2026-0046', 'INÊS BRUTO'),
+('PROJ-LEGACY-2026-0047', 'JORNAL LEIRIA - JINGLE'),
+('PROJ-LEGACY-2026-0048', 'KHANA (CANDIDATURA)'),
+('PROJ-LEGACY-2026-0049', 'KHANA_DGARTES'),
+('PROJ-LEGACY-2026-0050', 'LEIRENA LOULÉ'),
+('PROJ-LEGACY-2026-0051', 'MILHANAS - DESERTO'),
+('PROJ-LEGACY-2026-0052', 'MIRIAM GRAVAÇÃO'),
+('PROJ-LEGACY-2026-0053', 'OFICINA EMOCIONALMENTE'),
+('PROJ-LEGACY-2026-0056', 'ROCIM RÓTULO BRANCO'),
+('PROJ-LEGACY-2026-0057', 'SFE'),
+('PROJ-LEGACY-2026-0058', 'SLIDESHOW - BRUTOS'),
+('PROJ-LEGACY-2026-0059', 'SLIDESHOW - PORTO DE MÓS'),
+('PROJ-LEGACY-2026-0060', 'SLIDESHOW - VOZ OFF CIDADE CRIATIVA'),
+('PROJ-LEGACY-2026-0061', 'SLIDESHOW - VOZ OFF REERGUER LEIRIA'),
+('PROJ-LEGACY-2026-0062', 'SPOT MR PIZZA'),
+('PROJ-LEGACY-2026-0063', 'TEASER CONCORDA'),
+('PROJ-LEGACY-2026-0064', 'TERRIBLE MISTAKE - CAMINHA'),
+('PROJ-LEGACY-2026-0065', 'TERRIBLE MISTAKE - IMPULSO'),
+('PROJ-LEGACY-2026-0066', 'TERRIBLE MISTAKE - SERRALVES'),
+('PROJ-LEGACY-2026-0067', 'TI MILHA'),
+('PROJ-LEGACY-2026-0068', 'TOM BOM'),
+('PROJ-LEGACY-2026-0069', 'YASMINNA - VIDEOCLIPE')
+) as v(id, nome)
+where not exists (select 1 from projeto p where p.id = v.id)
+  and not exists (select 1 from projeto p where p.nome_norm = public.normalizar(v.nome))
+  and not exists (select 1 from projeto_alias a where a.texto_norm = public.normalizar(v.nome));
+
+-- substitui só o que veio do Excel (o que foi registado na app pelos sócios fica)
 delete from registo_horas where origem = 'migracao_2026';
-delete from movimento_banco where data between '2026-01-01' and '2026-12-31';
-delete from horas_oferecidas where motivo like '%(2026-%';
+delete from movimento_banco where data between '2026-01-01' and '2026-12-31' and criado_por is null;
+delete from horas_oferecidas where motivo like '%(2026-%' and criado_por is null;
 
 create temp table imp_horas (pessoa text, data date, projeto text, tarefa text, horas numeric, fase text) on commit drop;
 insert into imp_horas values
@@ -4172,6 +4254,6 @@ from (values
 
 select 'registos de horas' as o_que, count(*)::text as quantos from registo_horas where origem = 'migracao_2026'
 union all select 'total de horas', to_char(sum(horas), 'FM999999D00') from registo_horas where origem = 'migracao_2026'
-union all select 'pagamentos/acertos do banco', count(*)::text from movimento_banco where data between '2026-01-01' and '2026-12-31'
-union all select 'ofertas de horas', count(*)::text from horas_oferecidas where motivo like '%(2026-%';
+union all select 'pagamentos/acertos do banco', count(*)::text from movimento_banco where data between '2026-01-01' and '2026-12-31' and criado_por is null
+union all select 'ofertas de horas', count(*)::text from horas_oferecidas where motivo like '%(2026-%' and criado_por is null;
 commit;

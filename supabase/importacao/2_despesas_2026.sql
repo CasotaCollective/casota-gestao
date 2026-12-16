@@ -1,7 +1,89 @@
 -- Importação de 2026 · 2/3 · Despesas (1000 lançamentos). Todas entram com o scan BizDocs marcado como enviado.
 -- Gerado por scripts/importacao/gerar_sql.py a partir dos Excel oficiais. Pode correr mais do que uma vez.
 begin;
-delete from despesa where id like 'D-2026-%' and criado_por is not null;   -- testes feitos na app
+
+-- Projetos da lista mestra do Excel que ainda não existem na app (criados durante dezembro)
+insert into projeto (id, nome, exercicio_origem, tipo, estado)
+select v.id, v.nome, 2026, 'cliente', 'em_producao' from (values
+('PROJ-LEGACY-2026-0001', 'A PORTA - AFTERMOVIE'),
+('PROJ-LEGACY-2026-0002', 'A PORTA - TEASER'),
+('PROJ-LEGACY-2026-0003', 'ALBATROZ - VIDEOCLIPE'),
+('PROJ-LEGACY-2026-0013', 'CCER - CAPÍTULO 2'),
+('PROJ-LEGACY-2026-0016', 'CCER - FONTES SONORAS 3'),
+('PROJ-LEGACY-2026-0017', 'CCER - MAPAS LEIRIA'),
+('PROJ-LEGACY-2026-0018', 'CCER - MDT PROMO'),
+('PROJ-LEGACY-2026-0024', 'CCER - OMNILAB +'),
+('PROJ-LEGACY-2026-0023', 'CCER - OMNILAB 2'),
+('PROJ-LEGACY-2026-0025', 'CCER - REPORT'),
+('PROJ-LEGACY-2026-0033', 'FESTIVAL A PORTA'),
+('PROJ-LEGACY-2026-0040', 'GEOIDE (DRONE)'),
+('PROJ-LEGACY-2026-0044', 'IDiPD - SUPER SITE'),
+('PROJ-LEGACY-2026-0045', 'IDiPD- CAMPANHA VÍDEO'),
+('PROJ-2026-0002-LIVE-MULHERES-SEC-XXI', 'Live Mulheres Sec XXI'),
+('PROJ-2026-0007-MAPAS-LEIRIA', 'MAPAS LEIRIA'),
+('PROJ-2026-0003-GUIMARAES', 'MOSTRA JOVENS CRIADORES'),
+('PROJ-LEGACY-2026-0054', 'POST POST POST'),
+('PROJ-LEGACY-2026-0055', 'RACQUET (AVENÇA)'),
+('PROJ-LEGACY-2026-0004', 'BONS SONS - SPOT'),
+('PROJ-LEGACY-2026-0005', 'CASA VARELA'),
+('PROJ-LEGACY-2026-0006', 'CASA VARELA - CABO DO MUNDO'),
+('PROJ-LEGACY-2026-0007', 'CASA VARELA - FAUSTO'),
+('PROJ-LEGACY-2026-0008', 'CASA VARELA - TACITURNA'),
+('PROJ-LEGACY-2026-0009', 'CCER - ÁGORA'),
+('PROJ-LEGACY-2026-0010', 'CCER - ÁGORA - TEC SOM'),
+('PROJ-LEGACY-2026-0011', 'CCER - ALUGUER LUZES'),
+('PROJ-LEGACY-2026-0070', 'CCER - CAPÍTULO'),
+('PROJ-LEGACY-2026-0012', 'CCER - CAPÍTULO 1'),
+('PROJ-LEGACY-2026-0014', 'CCER - FONTES SONORAS 1'),
+('PROJ-LEGACY-2026-0015', 'CCER - FONTES SONORAS 2'),
+('PROJ-LEGACY-2026-0019', 'CCER - NASCENTES'),
+('PROJ-LEGACY-2026-0020', 'CCER - NASCENTES RESI RUI'),
+('PROJ-LEGACY-2026-0021', 'CCER - NASCENTES TECNICA'),
+('PROJ-LEGACY-2026-0022', 'CCER - OMNILAB 1'),
+('PROJ-LEGACY-2026-0026', 'CCER - SPOT MDT'),
+('PROJ-LEGACY-2026-0027', 'CCER - TEASER NASCENTES'),
+('PROJ-LEGACY-2026-0028', 'CURTA BAIÃO'),
+('PROJ-LEGACY-2026-0029', 'FBAC & SS'),
+('PROJ-LEGACY-2026-0030', 'FBAC + SS (GIJÓN + COURA)'),
+('PROJ-LEGACY-2026-0031', 'FBAC x SOUND PARTICLES'),
+('PROJ-LEGACY-2026-0032', 'FBAC+SALVADOR'),
+('PROJ-LEGACY-2026-0034', 'FILARMONIA - MÚSICA PARA TODOS'),
+('PROJ-LEGACY-2026-0035', 'FLAMINGO'),
+('PROJ-LEGACY-2026-0036', 'FUEL - CHATBOT PONTO VERDE'),
+('PROJ-LEGACY-2026-0037', 'FUEL - IBERDROLA'),
+('PROJ-LEGACY-2026-0038', 'FUEL - PESTANA'),
+('PROJ-LEGACY-2026-0039', 'FUEL - PONTO VERDE'),
+('PROJ-LEGACY-2026-0041', 'GUINÉ'),
+('PROJ-LEGACY-2026-0042', 'HOSPITAL'),
+('PROJ-LEGACY-2026-0043', 'IDiPD - SER INCLUSAO'),
+('PROJ-LEGACY-2026-0046', 'INÊS BRUTO'),
+('PROJ-LEGACY-2026-0047', 'JORNAL LEIRIA - JINGLE'),
+('PROJ-LEGACY-2026-0048', 'KHANA (CANDIDATURA)'),
+('PROJ-LEGACY-2026-0049', 'KHANA_DGARTES'),
+('PROJ-LEGACY-2026-0050', 'LEIRENA LOULÉ'),
+('PROJ-LEGACY-2026-0051', 'MILHANAS - DESERTO'),
+('PROJ-LEGACY-2026-0052', 'MIRIAM GRAVAÇÃO'),
+('PROJ-LEGACY-2026-0053', 'OFICINA EMOCIONALMENTE'),
+('PROJ-LEGACY-2026-0056', 'ROCIM RÓTULO BRANCO'),
+('PROJ-LEGACY-2026-0057', 'SFE'),
+('PROJ-LEGACY-2026-0058', 'SLIDESHOW - BRUTOS'),
+('PROJ-LEGACY-2026-0059', 'SLIDESHOW - PORTO DE MÓS'),
+('PROJ-LEGACY-2026-0060', 'SLIDESHOW - VOZ OFF CIDADE CRIATIVA'),
+('PROJ-LEGACY-2026-0061', 'SLIDESHOW - VOZ OFF REERGUER LEIRIA'),
+('PROJ-LEGACY-2026-0062', 'SPOT MR PIZZA'),
+('PROJ-LEGACY-2026-0063', 'TEASER CONCORDA'),
+('PROJ-LEGACY-2026-0064', 'TERRIBLE MISTAKE - CAMINHA'),
+('PROJ-LEGACY-2026-0065', 'TERRIBLE MISTAKE - IMPULSO'),
+('PROJ-LEGACY-2026-0066', 'TERRIBLE MISTAKE - SERRALVES'),
+('PROJ-LEGACY-2026-0067', 'TI MILHA'),
+('PROJ-LEGACY-2026-0068', 'TOM BOM'),
+('PROJ-LEGACY-2026-0069', 'YASMINNA - VIDEOCLIPE')
+) as v(id, nome)
+where not exists (select 1 from projeto p where p.id = v.id)
+  and not exists (select 1 from projeto p where p.nome_norm = public.normalizar(v.nome))
+  and not exists (select 1 from projeto_alias a where a.texto_norm = public.normalizar(v.nome));
+
+delete from despesa where id like 'D-2026-%' and criado_por is not null;   -- despesas de 2026 lançadas na app = testes (2026 fica no Excel)
 delete from ativo where despesa_id in (select id from despesa where id like 'MIG-%' or id like 'DESP%');
 delete from despesa where id like 'MIG-%' or id like 'DESP%';
 
@@ -84,7 +166,7 @@ ShotDeck', 7.33, 'Sem IVA / Isento', 7.33, 'Escritório', 'corrente', null, 'pag
 ('MIG-0068', '2026-02-27', 'Iphone', 'Swappie', 584.31, '23% · deduz 100%', 475.0488, 'Outros', 'investimento', 3.0, 'suportado_por_socio', 'Manuel Gil', null, null, null, null, 'fatura', 'Outro', null, 'iphone manel'),
 ('MIG-0069', '2026-03-19', 'Mac book pro pc pedro', 'Worten', 1569.0, '23% · deduz 100%', 1275.6098, 'Outros', 'investimento', 3.0, 'suportado_por_socio', 'Pedro Marques', null, null, null, null, 'fatura', 'Outro', null, 'pc pedro'),
 ('MIG-0070', '2026-04-03', 'compras', 'LIDL', 229.0, '23% · deduz 100%', 186.1789, 'Outros', 'corrente', null, 'suportado_por_socio', 'Pedro Marques', null, null, null, null, 'fatura', 'Outro', null, 'a devolver 42,82'),
-('MIG-0071', '2026-03-25', 'pc telmo', 'DARTY', 1205.99, '23% · deduz 100%', 980.4797, 'Outros', 'investimento', 3, 'suportado_por_socio', null, null, null, null, null, 'fatura', 'Débito Miguel', null, 'pc telmo | Quem comprou (legado): Telmo'),
+('MIG-0071', '2026-03-25', 'pc telmo', 'DARTY', 1205.99, '23% · deduz 100%', 980.4797, 'Outros', 'investimento', 3.0, 'suportado_por_socio', null, null, null, null, null, 'fatura', 'Débito Miguel', null, 'pc telmo | Quem comprou (legado): Telmo'),
 ('MIG-0072', '2026-04-12', 'materiais', 'Priores', 2176.23, '23% · deduz 100%', 1769.2927, 'Produção/Materiais', 'corrente', null, 'suportado_por_socio', null, null, null, null, null, 'fatura', 'Transferência bancária', null, 'Quem comprou (legado): Pedro'),
 ('MIG-0073', '2026-04-09', 'carro de mão', 'Deuba GmbH & Co. KG', 98.64, '23% · deduz 100%', 80.1951, 'Produção/Materiais', 'corrente', null, 'suportado_por_socio', null, null, null, null, null, 'fatura', 'Outro', null, 'FAP'),
 ('MIG-0074', '2026-04-23', 'materiais', 'Leroy MERLIN', 40.76, '23% · deduz 100%', 33.1382, 'Produção/Materiais', 'corrente', null, 'suportado_por_socio', 'Pedro Marques', null, null, null, null, 'fatura', 'Outro', null, null),

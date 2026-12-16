@@ -38,11 +38,11 @@ export function BancoHoras({ ano, saldo, semanas, nSemanas, movimentos, socio, p
       <span className="muted small">Banco de horas {ano}</span>
       <b className={`n ${saldo > limite ? 'alerta' : saldo < 0 ? 'erro' : ''}`}>{saldo > 0 ? '+' : ''}{hh(saldo)}</b>
       <span className="small muted">
-        {nSemanas} semanas fechadas ({semanas > 0 ? '+' : ''}{hh(semanas)}){pagas ? ` · pagas −${hh(pagas)}` : ''}{oferecidas ? ` · oferecidas −${hh(oferecidas)}` : ''}
+        {nSemanas} semanas fechadas{socio ? <> ({semanas > 0 ? '+' : ''}{hh(semanas)}){pagas ? ` · pagas −${hh(pagas)}` : ''}{oferecidas ? ` · oferecidas −${hh(oferecidas)}` : ''}</> : null}
         {saldo > limite ? ` · ${hh(acima)} acima das ${limite} h` : ''}
       </span>
       <div style={{ display: 'flex', gap: 10, marginTop: 6, flexWrap: 'wrap' }}>
-        <button className="lnk small" onClick={() => setAberto(aberto === 'detalhe' ? '' : 'detalhe')}>{aberto === 'detalhe' ? 'Esconder movimentos' : `Movimentos (${movimentos.length})`}</button>
+        {socio && <button className="lnk small" onClick={() => setAberto(aberto === 'detalhe' ? '' : 'detalhe')}>{aberto === 'detalhe' ? 'Esconder movimentos' : `Movimentos (${movimentos.length})`}</button>}
         {socio && <button className="lnk small" onClick={() => { setErro(''); setAberto('oferta'); }}>Oferecer horas a um projeto</button>}
         {socio && <button className="lnk small" onClick={() => { setErro(''); setHoras(acima ? String(acima).replace('.', ',') : ''); setAberto('pagamento'); }}>Pagar horas</button>}
       </div>

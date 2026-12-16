@@ -6,7 +6,10 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 
 const f = (p: string) => readFileSync(new URL(`../supabase/${p}`, import.meta.url), 'utf8');
 const temDados = existsSync(new URL('../supabase/importacao/1_horas_2026.sql', import.meta.url));
-const excel = JSON.parse(readFileSync(new URL('../scripts/importacao/dados_2026.json', import.meta.url), 'utf8'));
+const ler = (n: string, alt: string) => JSON.parse(readFileSync(new URL(existsSync(new URL(`../scripts/importacao/${n}`, import.meta.url)) ? `../scripts/importacao/${n}` : alt, import.meta.url), 'utf8'));
+const excel = ler('dados_2026.json', '../scripts/importacao/dados_2026.json');
+const orcsExcel = ler('orcamentos_2026.json', './fixtures/orcamentos_2026.json');
+const ativosExcel = ler('ativos_2026.json', './fixtures/ativos_2026.json');
 
 describe.runIf(temDados)('importação de 2026 (base igual à de produção: migrações + dados iniciais)', () => {
   it('importa tudo, bate certo com os Excel e pode correr duas vezes', async () => {
@@ -33,9 +36,9 @@ describe.runIf(temDados)('importação de 2026 (base igual à de produção: mig
     const liqExcel = excel.despesas.reduce((a: number, d: any) => a + Math.round((d.liquido ?? d.total ?? 0) * 100) / 100, 0);   // a base guarda cêntimos
     expect(Number(await um(`select sum(custo_liquido) from despesa`))).toBeCloseTo(liqExcel, 1);   // arredondamentos ao cêntimo
     expect(Number(await um(`select count(*) from despesa where scan_bizdocs = false`))).toBe(0);
-    expect(Number(await um(`select count(*) from orcamento_versao`))).toBe(14);
-    expect(Number(await um(`select count(*) from orcamento_versao where estado = 'adjudicado'`))).toBe(5);
-    expect(Number(await um(`select count(*) from ativo`))).toBe(46);
+    expect(Number(await um(`select count(*) from orcamento_versao`))).toBe(orcsExcel.length);
+    expect(Number(await um(`select count(*) from orcamento_versao where estado = 'adjudicado'`))).toBe(new Set(orcsExcel.filter((v: any) => v.ESTADO === 'Adjudicado').map((v: any) => v.ID_ORCAMENTO)).size);   // uma por orçamento
+    expect(Number(await um(`select count(*) from ativo`))).toBe(ativosExcel.length);
     // horas por pessoa iguais às do Excel
     const porPessoa = (await db.query<{ nome: string; h: string }>(`select p.nome, sum(r.horas) h from registo_horas r join pessoa p on p.id = r.pessoa_id group by p.nome`)).rows;
     for (const { nome, h } of porPessoa) {

@@ -8,8 +8,11 @@ RAIZ = os.path.abspath(os.path.join(BASE, '..', '..'))
 OUT = os.path.join(RAIZ, 'supabase', 'importacao')
 os.makedirs(OUT, exist_ok=True)
 dados = json.load(open(os.path.join(BASE, 'dados_2026.json')))
-orcs = json.load(open(os.path.join(RAIZ, 'tests', 'fixtures', 'orcamentos_2026.json')))
-ativos = json.load(open(os.path.join(RAIZ, 'tests', 'fixtures', 'ativos_2026.json')))
+def ler(nome, recurso):
+    p = os.path.join(BASE, nome)
+    return json.load(open(p if os.path.exists(p) else os.path.join(RAIZ, 'tests', 'fixtures', recurso)))
+orcs = ler('orcamentos_2026.json', 'orcamentos_2026.json')
+ativos = ler('ativos_2026.json', 'ativos_2026.json')
 
 def q(v):
     if v is None: return 'null'
@@ -19,6 +22,18 @@ def q(v):
 
 def valores(linhas):
     return ',\n'.join('(' + ', '.join(q(x) for x in l) + ')' for l in linhas)
+
+PROJ_MESTRA = [(x['id'], x['nome']) for x in dados.get('projetos', [])]
+PROJETOS_NOVOS = ("""
+-- Projetos da lista mestra do Excel que ainda não existem na app (criados durante dezembro)
+insert into projeto (id, nome, exercicio_origem, tipo, estado)
+select v.id, v.nome, 2026, 'cliente', 'em_producao' from (values
+""" + valores(PROJ_MESTRA) + """
+) as v(id, nome)
+where not exists (select 1 from projeto p where p.id = v.id)
+  and not exists (select 1 from projeto p where p.nome_norm = public.normalizar(v.nome))
+  and not exists (select 1 from projeto_alias a where a.texto_norm = public.normalizar(v.nome));
+""") if PROJ_MESTRA else ''
 
 LIMPEZA = """
 -- Limpeza dos testes feitos na app antes de 4 de janeiro de 2027
@@ -45,10 +60,11 @@ for h in dados['horas']:
 sql_horas = f"""-- Importação de 2026 · 1/3 · Horas ({len(horas)} registos, {len(banco)} pagamentos/acertos do banco, {len(ofertas)} ofertas de horas)
 -- Gerado por scripts/importacao/gerar_sql.py a partir dos Excel oficiais. Pode correr mais do que uma vez.
 begin;
-{LIMPEZA}
+{LIMPEZA}{PROJETOS_NOVOS}
+-- substitui só o que veio do Excel (o que foi registado na app pelos sócios fica)
 delete from registo_horas where origem = 'migracao_2026';
-delete from movimento_banco where data between '2026-01-01' and '2026-12-31';
-delete from horas_oferecidas where motivo like '%(2026-%';
+delete from movimento_banco where data between '2026-01-01' and '2026-12-31' and criado_por is null;
+delete from horas_oferecidas where motivo like '%(2026-%' and criado_por is null;
 
 create temp table imp_horas (pessoa text, data date, projeto text, tarefa text, horas numeric, fase text) on commit drop;
 insert into imp_horas values
@@ -91,8 +107,8 @@ from (values
 
 select 'registos de horas' as o_que, count(*)::text as quantos from registo_horas where origem = 'migracao_2026'
 union all select 'total de horas', to_char(sum(horas), 'FM999999D00') from registo_horas where origem = 'migracao_2026'
-union all select 'pagamentos/acertos do banco', count(*)::text from movimento_banco where data between '2026-01-01' and '2026-12-31'
-union all select 'ofertas de horas', count(*)::text from horas_oferecidas where motivo like '%(2026-%';
+union all select 'pagamentos/acertos do banco', count(*)::text from movimento_banco where data between '2026-01-01' and '2026-12-31' and criado_por is null
+union all select 'ofertas de horas', count(*)::text from horas_oferecidas where motivo like '%(2026-%' and criado_por is null;
 commit;
 """
 
@@ -102,7 +118,10 @@ EQUIPA = {'pedro': 'Pedro Marques', 'rui': 'Rui Gaspar', 'telmo': 'Telmo Soares'
 TIPO = {'Pago pela Casota': 'pago_pela_casota', 'Adiantamento': 'adiantamento', 'Suportado por sócio': 'suportado_por_socio', 'Por pagar': 'por_pagar'}
 
 def anos_de(desp):
-    """Anos de amortização de um investimento: procura o ativo de 2026 com o mesmo valor (± 0,05 €)."""
+    """Anos de amortização de um investimento: o ativo com o mesmo ID de despesa ou, se não houver, o mesmo valor (± 0,05 €)."""
+    for a in ativos:
+        if a.get('idDespesa') and str(a['idDespesa']).strip() == desp['id']:
+            return a['vida'], a['codigo']
     for a in ativos:
         if abs((a['valor'] or 0) - (desp['total'] or 0)) < 0.05 or abs((a['valor'] or 0) - (desp['liquido'] or 0)) < 0.05:
             return a['vida'], a['codigo']
@@ -142,7 +161,8 @@ for d in dados['despesas']:
 sql_desp = f"""-- Importação de 2026 · 2/3 · Despesas ({len(desp)} lançamentos). Todas entram com o scan BizDocs marcado como enviado.
 -- Gerado por scripts/importacao/gerar_sql.py a partir dos Excel oficiais. Pode correr mais do que uma vez.
 begin;
-delete from despesa where id like 'D-2026-%' and criado_por is not null;   -- testes feitos na app
+{PROJETOS_NOVOS}
+delete from despesa where id like 'D-2026-%' and criado_por is not null;   -- despesas de 2026 lançadas na app = testes (2026 fica no Excel)
 delete from ativo where despesa_id in (select id from despesa where id like 'MIG-%' or id like 'DESP%');
 delete from despesa where id like 'MIG-%' or id like 'DESP%';
 
@@ -225,11 +245,6 @@ at_rows = [(a['codigo'], a['descricao'], a['valor'], a['vida'], a['inicio'], a['
 sql_orc = f"""-- Importação de 2026 · 3/3 · Orçamentos ({len(orc_rows)} orçamentos, {len(ver_rows)} versões, {len(lin_rows)} linhas) e cadastro de ativos ({len(at_rows)})
 -- Gerado por scripts/importacao/gerar_sql.py a partir dos Excel oficiais. Pode correr mais do que uma vez.
 begin;
--- orçamentos de teste feitos na app em 2026 (voltam a rascunho para as linhas poderem ser apagadas)
-update orcamento_versao set estado = 'rascunho' where orcamento_id in (select id from orcamento where criado_por is not null and id like 'ORC-2026-%');
-delete from orcamento_linha where versao_id in (select v.id from orcamento_versao v join orcamento o on o.id = v.orcamento_id where o.criado_por is not null and o.id like 'ORC-2026-%');
-delete from orcamento_versao where orcamento_id in (select id from orcamento where criado_por is not null and id like 'ORC-2026-%');
-delete from orcamento where criado_por is not null and id like 'ORC-2026-%';
 -- reimportação limpa
 create temp table imp_ids (id text) on commit drop;
 insert into imp_ids values {', '.join('(' + q(o[0]) + ')' for o in orc_rows)};
@@ -294,18 +309,9 @@ select v.id, 2026, v.valor::numeric from (values {', '.join('(' + q(a[0]) + ', '
 update ativo a set despesa_id = v.despesa from (values {', '.join('(' + q(c) + ', ' + q(d) + ')' for c, d in ligacoes) or "(null::text, null::text)"}) as v(ativo, despesa)
 where a.id = v.ativo and exists (select 1 from despesa d where d.id = v.despesa) and not exists (select 1 from ativo x where x.despesa_id = v.despesa);
 
--- projetos de teste criados na app em 2026 que ficaram sem nada
-create temp table imp_lixo on commit drop as
-select p.id from projeto p where p.criado_por is not null and p.exercicio_origem = 2026
-  and not exists (select 1 from registo_horas r where r.projeto_id = p.id) and not exists (select 1 from despesa d where d.projeto_id = p.id)
-  and not exists (select 1 from orcamento o where o.projeto_id = p.id) and not exists (select 1 from horas_oferecidas h where h.projeto_id = p.id);
-delete from projeto_alias where projeto_id in (select id from imp_lixo);
-delete from projeto where id in (select id from imp_lixo);
-
 select 'orçamentos' as o_que, count(*)::text as quantos from orcamento where id in (select id from imp_ids)
 union all select 'versões', count(*)::text from orcamento_versao where orcamento_id in (select id from imp_ids)
 union all select 'linhas', count(*)::text from orcamento_linha where versao_id in (select v.id from orcamento_versao v where v.orcamento_id in (select id from imp_ids))
-union all select 'projetos de teste apagados', (select count(*)::text from imp_lixo)
 union all select 'ativos', count(*)::text from ativo where id in ({', '.join(q(a[0]) for a in at_rows)});
 commit;
 """

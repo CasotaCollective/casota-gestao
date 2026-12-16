@@ -1,11 +1,6 @@
 -- Importação de 2026 · 3/3 · Orçamentos (10 orçamentos, 14 versões, 153 linhas) e cadastro de ativos (46)
 -- Gerado por scripts/importacao/gerar_sql.py a partir dos Excel oficiais. Pode correr mais do que uma vez.
 begin;
--- orçamentos de teste feitos na app em 2026 (voltam a rascunho para as linhas poderem ser apagadas)
-update orcamento_versao set estado = 'rascunho' where orcamento_id in (select id from orcamento where criado_por is not null and id like 'ORC-2026-%');
-delete from orcamento_linha where versao_id in (select v.id from orcamento_versao v join orcamento o on o.id = v.orcamento_id where o.criado_por is not null and o.id like 'ORC-2026-%');
-delete from orcamento_versao where orcamento_id in (select id from orcamento where criado_por is not null and id like 'ORC-2026-%');
-delete from orcamento where criado_por is not null and id like 'ORC-2026-%';
 -- reimportação limpa
 create temp table imp_ids (id text) on commit drop;
 insert into imp_ids values ('ORC-2026-0001-GUIMARAES'), ('ORC-2026-0003-LIVE-MULHERES-SEC-XXI'), ('ORC-2026-0008-DOCUMENTARIO-PARA-TEATRO-STEPHENS'), ('ORC-2026-0009-DOCUMENTARIO-PARA-TEATRO-STEPHENS-RE'), ('ORC-2026-0010-MAPAS-LEIRIA'), ('ORC-2026-0012-INSTALACAO-MAISMENOS'), ('ORC-2026-0013-MAISMENOS'), ('ORC-2026-0014-LAB-DO-BRINCAR'), ('ORC-2026-0015-VOZ-OFF'), ('ORC-2026-0016-INMUSIC-CENARIO');
@@ -286,20 +281,11 @@ select id, descricao, valor::numeric, vida::numeric, inicio::date, acum::numeric
 ) as v(id, descricao, valor, vida, inicio, acum, socio);
 insert into amortizacao_confirmada (ativo_id, exercicio, valor)
 select v.id, 2026, v.valor::numeric from (values (null::text, null::numeric)) as v(id, valor) where v.id is not null;
-update ativo a set despesa_id = v.despesa from (values ('2026.00026', 'MIG-0017'), ('GEST-EQUIPAMENTO-MIG-0055', 'MIG-0055'), ('GEST-EQUIPAMENTO-MIG-0056', 'MIG-0056'), ('GEST-EQUIPAMENTO-MIG-0058', 'MIG-0058'), ('GEST-MAQUINA-CAFE', 'MIG-0060'), ('GEST-PACO-MIG-0061', 'MIG-0061'), ('GEST-PACO-MIG-0064', 'MIG-0064'), ('GEST-PACO-MIG-0068', 'MIG-0068'), ('2026.00019', 'MIG-0069'), ('GEST-PACO-MIG-0095', 'MIG-0095'), ('GEST-PACO-MIG-0134', 'MIG-0134'), ('GEST-PACO-MIG-0144', 'MIG-0144'), ('GEST-PACO-MIG-0155', 'MIG-0155'), ('2026.00018', 'DESP-965871D7')) as v(ativo, despesa)
+update ativo a set despesa_id = v.despesa from (values ('2026.00026', 'MIG-0017'), ('GEST-EQUIPAMENTO-MIG-0055', 'MIG-0055'), ('GEST-EQUIPAMENTO-MIG-0056', 'MIG-0056'), ('GEST-EQUIPAMENTO-MIG-0058', 'MIG-0058'), ('GEST-MAQUINA-CAFE', 'MIG-0060'), ('GEST-PACO-MIG-0061', 'MIG-0061'), ('GEST-PACO-MIG-0064', 'MIG-0064'), ('GEST-PACO-MIG-0068', 'MIG-0068'), ('2026.00019', 'MIG-0069'), ('2026.00018', 'MIG-0071'), ('GEST-PACO-MIG-0095', 'MIG-0095'), ('GEST-PACO-MIG-0134', 'MIG-0134'), ('GEST-PACO-MIG-0144', 'MIG-0144'), ('GEST-PACO-MIG-0155', 'MIG-0155'), ('2026.00018', 'DESP-965871D7')) as v(ativo, despesa)
 where a.id = v.ativo and exists (select 1 from despesa d where d.id = v.despesa) and not exists (select 1 from ativo x where x.despesa_id = v.despesa);
-
--- projetos de teste criados na app em 2026 que ficaram sem nada
-create temp table imp_lixo on commit drop as
-select p.id from projeto p where p.criado_por is not null and p.exercicio_origem = 2026
-  and not exists (select 1 from registo_horas r where r.projeto_id = p.id) and not exists (select 1 from despesa d where d.projeto_id = p.id)
-  and not exists (select 1 from orcamento o where o.projeto_id = p.id) and not exists (select 1 from horas_oferecidas h where h.projeto_id = p.id);
-delete from projeto_alias where projeto_id in (select id from imp_lixo);
-delete from projeto where id in (select id from imp_lixo);
 
 select 'orçamentos' as o_que, count(*)::text as quantos from orcamento where id in (select id from imp_ids)
 union all select 'versões', count(*)::text from orcamento_versao where orcamento_id in (select id from imp_ids)
 union all select 'linhas', count(*)::text from orcamento_linha where versao_id in (select v.id from orcamento_versao v where v.orcamento_id in (select id from imp_ids))
-union all select 'projetos de teste apagados', (select count(*)::text from imp_lixo)
 union all select 'ativos', count(*)::text from ativo where id in ('2026.00027', '2026.00028', '2026.00029', '2026.00019', '2026.00018', '2026.00026', '2026.00012', '2026.00013', '2026.00014', '2026.00015', '2026.00016', '2026.00017', '2026.00020', '2026.00021', '2026.00022', '2026.00023', '2026.00024', '2026.00025', '2026.00030', '2024.00001', '2025.00002', '2025.00003', '2025.00004', '2025.00005', '2025.00006', '2025.00007', '2025.00008', '2025.00009', '2025.00010', '2025.00011', 'GEST-PYXIS-12K', 'GEST-PYXIS-12K-ACESSORIOS', 'GEST-VILTROX-EF-L', 'GEST-TILTA-PYXIS-CAGE', 'GEST-TENDA-PRO-3X3', 'GEST-MAQUINA-CAFE', 'GEST-PACO-MIG-0061', 'GEST-PACO-MIG-0064', 'GEST-PACO-MIG-0068', 'GEST-PACO-MIG-0144', 'GEST-PACO-MIG-0095', 'GEST-PACO-MIG-0134', 'GEST-PACO-MIG-0155', 'GEST-EQUIPAMENTO-MIG-0055', 'GEST-EQUIPAMENTO-MIG-0056', 'GEST-EQUIPAMENTO-MIG-0058');
 commit;
