@@ -32,6 +32,8 @@ beforeAll(async () => {
   await db.exec(mig('0008_orcamentos.sql'));
   await db.exec(mig('0009_direitos_cliente.sql'));
   await db.exec(mig('0010_proposta.sql'));
+  await db.exec(mig('0011_importacao_2026.sql'));
+  await db.exec(mig('0012_banco_ofertas.sql'));
   await db.exec(`
     insert into pessoa (id, nome, perfil, auth_user_id) values
       (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');

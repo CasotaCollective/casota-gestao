@@ -68,3 +68,48 @@ export async function criarAtividade(nome: string): Promise<{ id?: string; nome?
   revalidatePath('/horas');
   return data as { id: string; nome: string };
 }
+
+async function soSocio() {
+  const s = await sessao();
+  if (s.pessoa?.perfil !== 'socio') throw new Error('Só os sócios podem fazer isto.');
+  return s;
+}
+
+/** Oferta de horas a um projeto: as horas continuam registadas no projeto, mas descontam no banco de quem oferece. */
+export async function oferecerHoras(f: { pessoaId: string; projetoId: string; horas: number; motivo: string; data: string }): Promise<{ erro?: string }> {
+  try {
+    const { sb } = await soSocio();
+    const horas = Math.round(Number(f.horas) * 100) / 100;
+    if (!(horas > 0)) return { erro: 'Indica as horas oferecidas.' };
+    if (!f.projetoId) return { erro: 'Escolhe o projeto.' };
+    if (!valida(f.data)) return { erro: 'Data inválida.' };
+    const { error } = await sb.from('horas_oferecidas').insert({ pessoa_id: f.pessoaId, projeto_id: f.projetoId, horas, motivo: f.motivo.trim() || null, data: f.data });
+    if (error) return { erro: limpaErro(error.message) };
+    revalidatePath('/horas');
+    return {};
+  } catch (e) { return { erro: (e as Error).message }; }
+}
+
+/** Pagamento de horas do banco (não entra no resumo financeiro). */
+export async function pagarHoras(f: { pessoaId: string; horas: number; data: string; nota: string; valorHora: number }): Promise<{ erro?: string }> {
+  try {
+    const { sb } = await soSocio();
+    const horas = Math.round(Number(f.horas) * 100) / 100;
+    if (!(horas > 0)) return { erro: 'Indica as horas a pagar.' };
+    if (!valida(f.data)) return { erro: 'Data inválida.' };
+    const { error } = await sb.from('movimento_banco').insert({ pessoa_id: f.pessoaId, horas, tipo: 'pagamento', data: f.data, nota: f.nota.trim() || null, valor_hora: f.valorHora });
+    if (error) return { erro: limpaErro(error.message) };
+    revalidatePath('/horas');
+    return {};
+  } catch (e) { return { erro: (e as Error).message }; }
+}
+
+export async function apagarMovimento(tipo: 'oferta' | 'banco', id: number): Promise<{ erro?: string }> {
+  try {
+    const { sb } = await soSocio();
+    const { error } = await sb.from(tipo === 'oferta' ? 'horas_oferecidas' : 'movimento_banco').delete().eq('id', id);
+    if (error) return { erro: limpaErro(error.message) };
+    revalidatePath('/horas');
+    return {};
+  } catch (e) { return { erro: (e as Error).message }; }
+}

@@ -96,3 +96,17 @@ describe('projetos: nomes nunca se desligam por um travessão', () => {
     expect(r2.ok).toBe(false);
   });
 });
+
+describe('banco de horas com ofertas', () => {
+  it('semanas negativas compensam-se; pagamentos e ofertas descontam', async () => {
+    const { bancoDeHoras } = await import('../src/domain/horas');
+    const regs = [
+      { pessoa: 'p', data: '2027-01-04', horas: 30 },  // semana 1: −5
+      { pessoa: 'p', data: '2027-01-11', horas: 45 },  // semana 2: +10
+      { pessoa: 'p', data: '2027-01-18', horas: 50 },  // semana 3: +15
+    ];
+    const movs = [{ pessoa: 'p', data: '2027-01-20', horas: 4, tipo: 'oferta' as const }, { pessoa: 'p', data: '2027-01-31', horas: 2, tipo: 'pagamento' as const }];
+    expect(bancoDeHoras(regs, [], 'p', 2027, '2027-01-12').saldo).toBe(-5);
+    expect(bancoDeHoras(regs, movs, 'p', 2027, '2027-02-01').saldo).toBe(-5 + 10 + 15 - 4 - 2);
+  });
+});

@@ -1,7 +1,8 @@
 import { soma } from './dinheiro';
 
 export interface RegistoHoras { pessoa: string; data: string; horas: number; }
-export interface MovimentoBanco { pessoa: string; data: string; horas: number; tipo: 'pagamento' | 'acerto'; }
+/** O que desconta no banco: horas pagas, acertos e horas oferecidas a projetos (sempre valores positivos). */
+export interface MovimentoBanco { pessoa: string; data: string; horas: number; tipo: 'pagamento' | 'acerto' | 'oferta'; }
 export interface RegrasHoras { horasSemana: number; limiteBanco: number; valorHoraAcimaLimite: number; valorHoraFimDeSemana: number; }
 export const REGRAS_2027: RegrasHoras = { horasSemana: 35, limiteBanco: 21, valorHoraAcimaLimite: 5, valorHoraFimDeSemana: 10 };
 
