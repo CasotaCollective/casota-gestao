@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { amortizacaoDoAno, amortizacaoAcumulada, amortizacaoGestao } from '../src/domain/ativos';
 import { bancoDeHoras, fechoMensal, semanaDe } from '../src/domain/horas';
 import { custoLiquido, efeitos, ibanValido } from '../src/domain/despesas';
-import { projetosSemelhantes, normalizar } from '../src/domain/projetos';
+import { projetosSemelhantes, normalizar, renomear } from '../src/domain/projetos';
+import { anoDaSemana } from '../src/domain/horas';
 
 const ativos = JSON.parse(readFileSync(new URL('./fixtures/ativos_2026.json', import.meta.url), 'utf8'));
 
@@ -48,6 +49,13 @@ describe('horas e banco de horas', () => {
     expect(bancoDeHoras(regs, [], 'rui', 2028, '2028-02-01').saldo).toBe(0);
     expect(semanaDe('2027-01-03')).toBe('2026-12-28');
   });
+  it('passagem 2026 → 2027: a semana de 28/12 fica em 2026; 2027 começa a 4/1', () => {
+    expect(anoDaSemana(semanaDe('2027-01-01'))).toBe(2026);
+    expect(semanaDe('2027-01-04')).toBe('2027-01-04');
+    const regs = [...sem('2026-12-28', [8, 8, 8, 8, 7]), ...sem('2027-01-04', [7, 7, 7, 7, 7])];
+    expect(bancoDeHoras(regs, [], 'rui', 2026, '2027-01-11').saldo).toBe(4);
+    expect(bancoDeHoras(regs, [], 'rui', 2027, '2027-01-11').saldo).toBe(0);
+  });
 });
 
 describe('despesas', () => {
@@ -79,5 +87,12 @@ describe('projetos: nomes nunca se desligam por um travessão', () => {
     expect(projetosSemelhantes('doc serra', existentes)[0].tipo).toBe('igual');
     expect(projetosSemelhantes('Videoclip Maré Alta', existentes)[0].tipo).toBe('parecido');
     expect(projetosSemelhantes('Concerto Planetas', existentes)).toHaveLength(0);
+  });
+  it('um projeto criado nas horas pode mudar de nome no orçamento sem perder o ID', () => {
+    const todos = [{ id: 'P1', nome: 'Videoclipe Maré Alta' }, { id: 'P9', nome: 'planetas cenario serra' }];
+    const r = renomear(todos[1], 'Espetáculo Planetas · Cenário', todos);
+    expect(r.ok && r.projeto).toMatchObject({ id: 'P9', nome: 'Espetáculo Planetas · Cenário', aliases: ['planetas cenario serra'] });
+    const r2 = renomear(todos[1], 'videoclipe mare-alta', todos);
+    expect(r2.ok).toBe(false);
   });
 });

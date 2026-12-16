@@ -10,7 +10,8 @@ const iso = (x: Date) => x.toISOString().slice(0, 10);
 export const eFimDeSemana = (data: string) => [0, 6].includes(d(data).getUTCDay());
 /** Segunda-feira da semana da data. */
 export function semanaDe(data: string): string { const x = d(data); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return iso(x); }
-/** Uma semana pertence ao ano da sua segunda-feira (o banco volta a zero a 1 de janeiro). A validar com os sócios. */
+/** Uma semana pertence ao ano da sua segunda-feira. Confirmado para 2027: a semana de 28/12/2026 fica em 2026
+ *  e o ano de trabalho começa a 4/1/2027 (1 é feriado, 2 e 3 são fim de semana). O banco volta a zero a 1 de janeiro. */
 export const anoDaSemana = (semana: string) => Number(semana.slice(0, 4));
 
 /** Banco de horas de uma pessoa num ano: soma de (horas da semana − 35) nas semanas fechadas, menos as horas pagas. */

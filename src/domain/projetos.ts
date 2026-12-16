@@ -24,3 +24,14 @@ export function projetosSemelhantes<T extends { nome: string; aliases?: string[]
   }
   return out.sort((a, b) => (a.tipo === b.tipo ? 0 : a.tipo === 'igual' ? -1 : 1));
 }
+
+/** Muda o nome de um projeto sem mudar o ID; o nome antigo fica como alias.
+ *  Recusa se o novo nome (normalizado) já pertencer a outro projeto ou alias. */
+export function renomear<T extends { id: string; nome: string; aliases?: string[] }>(p: T, novo: string, todos: T[]): { ok: true; projeto: T } | { ok: false; erro: string } {
+  const nome = novo.trim();
+  if (!nome) return { ok: false, erro: 'O nome não pode ficar vazio.' };
+  if (normalizar(nome) === normalizar(p.nome)) return { ok: true, projeto: { ...p, nome } };
+  const dup = todos.find(o => o.id !== p.id && [o.nome, ...(o.aliases ?? [])].some(x => normalizar(x) === normalizar(nome)));
+  if (dup) return { ok: false, erro: `Já existe o projeto «${dup.nome}» com esse nome.` };
+  return { ok: true, projeto: { ...p, nome, aliases: [...new Set([...(p.aliases ?? []), p.nome])] } };
+}
