@@ -1,0 +1,17 @@
+{
+  "name": "casota-gestao",
+  "version": "1.0.0",
+  "description": "Casota · Gestão — app de gestão operacional e financeira",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc"
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
+  },
+  "private": true,
+  "type": "module"
+}

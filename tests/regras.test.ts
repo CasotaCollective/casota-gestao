@@ -1,0 +1,83 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { amortizacaoDoAno, amortizacaoAcumulada, amortizacaoGestao } from '../src/domain/ativos';
+import { bancoDeHoras, fechoMensal, semanaDe } from '../src/domain/horas';
+import { custoLiquido, efeitos, ibanValido } from '../src/domain/despesas';
+import { projetosSemelhantes, normalizar } from '../src/domain/projetos';
+
+const ativos = JSON.parse(readFileSync(new URL('./fixtures/ativos_2026.json', import.meta.url), 'utf8'));
+
+describe('ativos: reproduz as amortizações de 2026 do _CADASTRO_ATIVOS', () => {
+  for (const a of ativos) it(`${a.codigo} ${a.descricao}`, () => {
+    expect(amortizacaoGestao({ ...a, acumuladaAnterior: a.acumTOC2025, confirmada: a.confirmada2026 }, 2026)).toBeCloseTo(a.usada2026, 2);
+    if (a.inicio >= '2026') expect(amortizacaoAcumulada(a.valor, a.vida, a.inicio, 2026)).toBeCloseTo(a.acumulada2026, 2);
+  });
+  it('duodécimos: comprado em março, vida de 1 ano, conta 10 meses no ano', () => {
+    expect(amortizacaoDoAno(1200, 1, '2026-03-13', 2026)).toBe(1000);
+    expect(amortizacaoDoAno(1200, 1, '2026-03-13', 2027)).toBe(200);
+  });
+  it('um investimento nunca conta duas vezes: compra fora do resultado, só a amortização entra', () => {
+    expect(efeitos({ total: 1230, regime: '23% · deduz 100%', tipo: 'Suportado por sócio', tratamento: 'Investimento' }))
+      .toMatchObject({ custoNoResultado: 0, vaiParaAtivos: true, saiDaContaCasota: false, pagamentosDeSocios: true });
+  });
+});
+
+describe('horas e banco de horas', () => {
+  const sem = (seg: string, horasDia: number[]) => horasDia.map((h, i) => {
+    const x = new Date(seg + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + i); return { pessoa: 'rui', data: x.toISOString().slice(0, 10), horas: h };
+  }).filter(r => r.horas);
+  it('exemplo dos sócios: 30 h úteis + 8 h ao fim de semana dão 3 h extra e 8 h de fim de semana', () => {
+    const regs = sem('2027-03-01', [6, 6, 6, 6, 6, 8, 0]);
+    const f = fechoMensal(regs, 'rui', '2027-03', 0, 0);
+    expect(f.extraSemanal).toBe(3);
+    expect(f.horasFimDeSemana).toBe(8);
+    expect(f.suplementoFimDeSemana).toBe(80);
+    expect(f.entraNoResumoFinanceiro).toBe(false);
+  });
+  it('acima de 21 h no banco paga-se a 5 €/h; não se paga mais do que o excesso', () => {
+    const f = fechoMensal([], 'rui', '2027-03', 30, 9);
+    expect(f.valorHoras).toBe(45);
+    expect(f.bancoDepois).toBe(21);
+    expect(() => fechoMensal([], 'rui', '2027-03', 30, 10)).toThrow(/até 9 h/);
+  });
+  it('banco: só semanas fechadas, pode ser negativo, volta a zero no ano novo', () => {
+    const regs = [...sem('2027-01-04', [8, 8, 8, 8, 8]), ...sem('2027-01-11', [6, 6, 6, 6, 6]), ...sem('2027-01-18', [10, 10])];
+    const b = bancoDeHoras(regs, [], 'rui', 2027, '2027-01-19');
+    expect(b.semanas.map(s => s.saldo)).toEqual([5, -5]);
+    expect(b.saldo).toBe(0);
+    expect(bancoDeHoras(regs, [], 'rui', 2028, '2028-02-01').saldo).toBe(0);
+    expect(semanaDe('2027-01-03')).toBe('2026-12-28');
+  });
+});
+
+describe('despesas', () => {
+  it('custo líquido segundo o regime de IVA', () => {
+    expect(custoLiquido(123, '23% · deduz 100%')).toBe(100);
+    expect(custoLiquido(123, '23% · deduz 50%')).toBe(111.5);
+    expect(custoLiquido(50, 'Sem IVA / Isento')).toBe(50);
+  });
+  it('adiantamento conta uma só vez; reembolso é tesouraria', () => {
+    const a = efeitos({ total: 123, regime: '23% · deduz 100%', tipo: 'Adiantamento', tratamento: 'Despesa corrente' });
+    const b = efeitos({ total: 123, regime: '23% · deduz 100%', tipo: 'Adiantamento', tratamento: 'Despesa corrente', reembolsado: true });
+    expect(a.custoNoResultado).toBe(b.custoNoResultado);
+    expect(a.reembolsoPendente).toBe(true);
+    expect(b.saiDaContaCasota).toBe(true);
+  });
+  it('IBAN', () => {
+    expect(ibanValido('PT50 0002 0123 1234 5678 9015 4')).toBe(true);
+    expect(ibanValido('PT50 1234')).toBe(false);
+  });
+});
+
+describe('projetos: nomes nunca se desligam por um travessão', () => {
+  const existentes = [{ nome: 'Videoclipe Maré Alta' }, { nome: 'Documentário Serra', aliases: ['DOC SERRA'] }, { nome: 'Spot Festival Verão' }];
+  it('normaliza acentos, maiúsculas, travessões e espaços', () => {
+    expect(normalizar('  VIDEOCLIPE  Maré–Alta ')).toBe(normalizar('videoclipe mare alta'));
+  });
+  it('igual bloqueia, parecido pergunta, diferente passa', () => {
+    expect(projetosSemelhantes('videoclipe mare-alta', existentes)[0].tipo).toBe('igual');
+    expect(projetosSemelhantes('doc serra', existentes)[0].tipo).toBe('igual');
+    expect(projetosSemelhantes('Videoclip Maré Alta', existentes)[0].tipo).toBe('parecido');
+    expect(projetosSemelhantes('Concerto Planetas', existentes)).toHaveLength(0);
+  });
+});
