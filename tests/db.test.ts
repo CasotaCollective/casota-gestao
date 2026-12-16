@@ -29,6 +29,7 @@ beforeAll(async () => {
   await db.exec(mig('0005_app_horas_despesas.sql'));
   await db.exec(mig('0006_supervisao_categorias.sql'));
   await db.exec(mig('0007_possivel_investimento.sql'));
+  await db.exec(mig('0008_orcamentos.sql'));
   await db.exec(`
     insert into pessoa (id, nome, perfil, auth_user_id) values
       (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');
@@ -179,5 +180,43 @@ describe('possível investimento', () => {
     await como(SOCIO, `update despesa set tratamento = 'investimento', anos_amortizacao = 4, possivel_investimento = false where descricao = 'Microfone'`);
     const r = await db.query<{ tratamento: string }>(`select tratamento from despesa where descricao = 'Microfone'`);
     expect(r.rows[0].tratamento).toBe('investimento');
+  });
+});
+
+describe('orçamentos', () => {
+  const L = (servico: string, preco: number, extra: Record<string, unknown> = {}) => ({ ordem: 1, servico, categoria: 'X', fase: 'Produção', tipo: 'Trabalho interno', unidade: 'Hora', equipa: 1, quantidade: 2, preco_aplicado: preco, horas_pessoa: 2, ...extra });
+  it('criar, guardar, finalizar, revisão substitui a anterior, opção B, adjudicar uma só', async () => {
+    const ano = new Date().getFullYear();
+    await expect(como(COLAB, `select public.criar_orcamento('PROJ-2027-0001-MARE-ALTA')`)).rejects.toThrow(/Só os sócios/);
+    const v1 = ((await como(SOCIO, `select public.criar_orcamento('PROJ-2027-0001-MARE-ALTA', null, 0.05, 0) v`)).rows[0] as any).v;
+    expect(v1).toBe(`ORC-${ano}-0001-VIDEOCLIPE-MARE-ALTA-V01`);
+    await como(SOCIO, `select public.guardar_versao($1, $2, $3)`, [v1, JSON.stringify({ imprevistos_pct: 0.1, nome_opcao: 'Completa' }), JSON.stringify([L('Edição vídeo', 35), L('Realização', 40)])]);
+    const n = await db.query<{ n: number }>(`select count(*)::int n from orcamento_linha where versao_id = $1`, [v1]);
+    expect(n.rows[0].n).toBe(2);
+    await como(SOCIO, `select public.mudar_estado_versao($1, 'finalizado')`, [v1]);
+    await expect(como(SOCIO, `select public.guardar_versao($1, '{}', '[]')`, [v1])).rejects.toThrow(/fechada/);
+    await como(SOCIO, `select public.mudar_estado_versao($1, 'enviado')`, [v1]);
+    const v2 = ((await como(SOCIO, `select public.nova_versao($1, false, 'Cliente pediu menos dias') v`, [v1])).rows[0] as any).v;
+    expect(v2).toBe(`ORC-${ano}-0001-VIDEOCLIPE-MARE-ALTA-V02`);
+    await como(SOCIO, `select public.mudar_estado_versao($1, 'finalizado')`, [v2]);
+    const e1 = await db.query<{ estado: string }>(`select estado from orcamento_versao where id = $1`, [v1]);
+    expect(e1.rows[0].estado).toBe('substituido');
+    const b = ((await como(SOCIO, `select public.nova_versao($1, true) v`, [v2])).rows[0] as any).v;
+    expect(b).toBe(`ORC-${ano}-0001-VIDEOCLIPE-MARE-ALTA-B-V01`);
+    await como(SOCIO, `select public.mudar_estado_versao($1, 'finalizado')`, [b]);
+    await como(SOCIO, `select public.mudar_estado_versao($1, 'adjudicado')`, [v2]);
+    const eb = await db.query<{ estado: string }>(`select estado from orcamento_versao where id = $1`, [b]);
+    expect(eb.rows[0].estado).toBe('perdido');
+    const pj = await db.query<{ estado: string }>(`select estado from projeto where id = 'PROJ-2027-0001-MARE-ALTA'`);
+    expect(pj.rows[0].estado).toBe('adjudicado');
+    await expect(como(SOCIO, `select public.mudar_estado_versao($1, 'rascunho')`, [v2])).rejects.toThrow(/Não é possível/);
+  });
+  it('mudar o nome do projeto mantém o ID e guarda o nome antigo', async () => {
+    await como(SOCIO, `select public.renomear_projeto('PROJ-2027-0001-MARE-ALTA', 'Videoclipe Maré Alta (Rui Lima)')`);
+    const r = await db.query<{ nome: string }>(`select nome from projeto where id = 'PROJ-2027-0001-MARE-ALTA'`);
+    expect(r.rows[0].nome).toBe('Videoclipe Maré Alta (Rui Lima)');
+    const a = await db.query(`select 1 from projeto_alias where texto = 'Videoclipe Maré Alta' and projeto_id = 'PROJ-2027-0001-MARE-ALTA'`);
+    expect(a.rows.length).toBe(1);
+    await expect(como(SOCIO, `select public.renomear_projeto('PROJ-2027-0001-MARE-ALTA', 'Videoclipe Maré Alto')`)).rejects.toThrow(/Já existe/);
   });
 });

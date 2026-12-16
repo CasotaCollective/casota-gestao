@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { sessao } from '@/lib/sessao';
+import { sessao, eSocio } from '@/lib/sessao';
 import { Nav } from '@/components/Nav';
 
 export default async function LayoutApp({ children }: { children: React.ReactNode }) {
@@ -13,7 +13,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
     <>
       <header className="topo"><div className="in">
         <Link href="/horas" className="marca">Casota <span>· Gestão</span></Link>
-        {pessoa && <Nav pendentes={pendentes} />}
+        {pessoa && <Nav pendentes={pendentes} socio={eSocio(pessoa)} />}
         <div className="quem" style={{ marginLeft: 'auto' }}>
           <span>{pessoa?.nome ?? user.email}</span>
           <form action="/sair" method="post"><button className="btn sm">Sair</button></form>
