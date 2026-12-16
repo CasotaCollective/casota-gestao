@@ -17,7 +17,7 @@ export default async function Orcamento({ params, searchParams }: { params: Prom
   const proj = (Array.isArray(orc.projeto) ? orc.projeto[0] : orc.projeto) as { id: string; nome: string; estado: string };
   const cli = (Array.isArray(orc.cliente) ? orc.cliente[0] : orc.cliente) as Record<string, string | null> | null;
   const [{ data: versoes }, { data: catalogo }] = await Promise.all([
-    sb.from('orcamento_versao').select('id, opcao, nome_opcao, versao, estado, tipo, modelo, taxa_iva, imprevistos_pct, desconto_pct, custo_hora, motivo, data_envio, data_adjudicacao, validade_dias, notas, descricao, atualizado_em')
+    sb.from('orcamento_versao').select('id, opcao, nome_opcao, versao, estado, tipo, modelo, taxa_iva, imprevistos_pct, desconto_pct, custo_hora, motivo, data_envio, data_adjudicacao, validade_dias, notas, descricao, servico_proposta, texto_direitos, atualizado_em')
       .eq('orcamento_id', orc.id).order('opcao').order('versao'),
     sb.from('servico_catalogo').select('id, servico, categoria, fase, tipo, unidade, preco_tabela, conta_horas').eq('ativo', true).order('fase').order('categoria').order('servico'),
   ]);
@@ -59,7 +59,7 @@ export default async function Orcamento({ params, searchParams }: { params: Prom
       <Editor key={atual.id + atual.estado}
         versao={{ id: atual.id, opcao: atual.opcao, versao: atual.versao, estado: atual.estado, nome_opcao: atual.nome_opcao, modelo: atual.modelo,
           taxa_iva: num(atual.taxa_iva), imprevistos_pct: num(atual.imprevistos_pct), desconto_pct: num(atual.desconto_pct), custo_hora: num(atual.custo_hora),
-          validade_dias: atual.validade_dias, notas: atual.notas, descricao: atual.descricao, data_envio: atual.data_envio ? curta(atual.data_envio) : null,
+          validade_dias: atual.validade_dias, notas: atual.notas, descricao: atual.descricao, servico_proposta: atual.servico_proposta, texto_direitos: atual.texto_direitos, data_envio: atual.data_envio ? curta(atual.data_envio) : null,
           data_adjudicacao: atual.data_adjudicacao ? curta(String(atual.data_adjudicacao).slice(0, 10)) : null }}
         linhas={(linhas ?? []) as LinhaDb[]} catalogo={(catalogo ?? []).map((c) => ({ ...c, preco_tabela: num(c.preco_tabela) }))}
         podeNovaOpcao={opcoes.length < 4} eUltima={atual.id === ultimaDaOpcao.id} orcId={orc.id} />

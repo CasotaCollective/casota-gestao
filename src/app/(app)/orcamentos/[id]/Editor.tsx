@@ -10,6 +10,7 @@ interface Cat { id: number; servico: string; categoria: string; fase: string; ti
 interface Versao {
   id: string; opcao: string; versao: number; estado: string; nome_opcao: string | null; modelo: ModeloFinanceiro; taxa_iva: number;
   imprevistos_pct: number; desconto_pct: number; custo_hora: number; validade_dias: number; notas: string | null; descricao: string | null;
+  servico_proposta: string | null; texto_direitos: string | null;
   data_envio: string | null; data_adjudicacao: string | null;
 }
 type L = {
@@ -49,6 +50,7 @@ export function Editor({ versao, linhas: iniciais, catalogo, podeNovaOpcao, eUlt
   const [par, setPar] = useState({
     nome: versao.nome_opcao ?? '', imp: pct(versao.imprevistos_pct), desc: pct(versao.desconto_pct), iva: pct(versao.taxa_iva),
     validade: String(versao.validade_dias), notas: versao.notas ?? '', descricao: versao.descricao ?? '',
+    servico: versao.servico_proposta ?? '', textoDir: versao.texto_direitos ?? '',
   });
   const [sujo, setSujo] = useState(false);
   const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
@@ -106,7 +108,7 @@ export function Editor({ versao, linhas: iniciais, catalogo, podeNovaOpcao, eUlt
   const custoExt = (l: L) => (TIPOS_EXT.includes(l.tipo) ? n(l.equipa) * n(l.quantidade) * (l.custoExt.trim() === '' ? n(l.preco) : n(l.custoExt)) : 0);
 
   const paraGuardar = () => ({
-    params: { nome_opcao: par.nome, imprevistos_pct: n(par.imp) / 100, desconto_pct: n(par.desc) / 100, taxa_iva: n(par.iva) / 100, validade_dias: Math.round(n(par.validade)) || 30, notas: par.notas, descricao: par.descricao },
+    params: { nome_opcao: par.nome, imprevistos_pct: n(par.imp) / 100, desconto_pct: n(par.desc) / 100, taxa_iva: n(par.iva) / 100, validade_dias: Math.round(n(par.validade)) || 30, notas: par.notas, descricao: par.descricao, servico_proposta: par.servico, texto_direitos: par.textoDir },
     linhas: linhas.map((l, i) => ({
       ordem: i + 1, servico_id: l.servico_id, servico: l.servico.trim() || 'Sem nome', papel: l.papel, categoria: l.categoria, fase: l.fase, tipo: l.tipo, unidade: l.unidade,
       equipa: n(l.equipa), quantidade: n(l.quantidade), preco_tabela: l.preco_tabela, preco_aplicado: n(l.preco),
@@ -164,6 +166,7 @@ export function Editor({ versao, linhas: iniciais, catalogo, podeNovaOpcao, eUlt
           {eUltima && versao.estado === 'adjudicado' && <button className="btn sm" disabled={p} onClick={() => estado('adjudicacao_anulada', 'Anular a adjudicação?')}>Anular adjudicação</button>}
           {eUltima && !editavel && <button className="btn sm" disabled={p} onClick={() => nova(false)}>Nova revisão</button>}
           {podeNovaOpcao && <button className="btn sm" disabled={p} onClick={() => nova(true)}>+ Opção alternativa</button>}
+          <button className="btn sm" disabled={p} onClick={() => { if (sujo) { setMsg({ erro: 'Guarda as alterações antes de abrir a proposta.' }); return; } window.open(`/proposta/${encodeURIComponent(versao.id)}`, '_blank'); }}>Proposta para o cliente ↗</button>
           {eUltima && ['rascunho', 'finalizado', 'enviado'].includes(versao.estado) && <button className="btn sm lixo" disabled={p} onClick={() => estado('cancelado', 'Cancelar esta opção do orçamento?')}>Cancelar</button>}
         </div>
         {msg.erro && <p className="erro small" style={{ margin: 0, flexBasis: '100%' }}>{msg.erro}</p>}
@@ -342,7 +345,10 @@ export function Editor({ versao, linhas: iniciais, catalogo, podeNovaOpcao, eUlt
           <div className="card form">
             <h3 style={{ margin: 0 }}>Parâmetros</h3>
             <div className="campo"><span className="rot">Nome da opção (opcional)</span><input disabled={!editavel} value={par.nome} placeholder="ex.: Versão completa" onChange={(e) => mudarPar({ nome: e.target.value })} /></div>
+            <div className="campo"><span className="rot">Serviço (título na proposta)</span><input disabled={!editavel} value={par.servico} placeholder="ex.: Campanha publicitária para Redes Sociais e TV" onChange={(e) => mudarPar({ servico: e.target.value })} /></div>
             <div className="campo"><span className="rot">Descrição para o cliente (vai na proposta)</span><textarea disabled={!editavel} rows={4} value={par.descricao} placeholder="ex.: Videoclipe de 3 a 4 minutos, 2 dias de rodagem em Leiria…" onChange={(e) => mudarPar({ descricao: e.target.value })} /></div>
+            {linhas.some((l) => l.fase === DIREITOS && l.incluir) && <div className="campo"><span className="rot">Texto dos direitos incluídos (opcional)</span><input disabled={!editavel} value={par.textoDir} placeholder="automático: Com direitos de imagem para … por 1 ano" onChange={(e) => mudarPar({ textoDir: e.target.value })} /></div>}
+            <p className="small muted" style={{ margin: 0 }}>Na proposta, os direitos incluídos no total aparecem numa linha final; os direitos marcados como opcionais (○) aparecem numa grelha de preços por meio e duração.</p>
             <div className="lin">
               <div className="campo"><span className="rot">Imprevistos %</span><input disabled={!editavel} inputMode="decimal" value={par.imp} onChange={(e) => mudarPar({ imp: e.target.value })} /></div>
               <div className="campo"><span className="rot">Desconto %</span><input disabled={!editavel || versao.modelo === 'LEGADO'} inputMode="decimal" value={par.desc} onChange={(e) => mudarPar({ desc: e.target.value })} /></div>

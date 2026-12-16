@@ -31,6 +31,7 @@ beforeAll(async () => {
   await db.exec(mig('0007_possivel_investimento.sql'));
   await db.exec(mig('0008_orcamentos.sql'));
   await db.exec(mig('0009_direitos_cliente.sql'));
+  await db.exec(mig('0010_proposta.sql'));
   await db.exec(`
     insert into pessoa (id, nome, perfil, auth_user_id) values
       (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');
@@ -239,5 +240,17 @@ describe('direitos e cliente', () => {
     await como(SOCIO, `select public.guardar_cliente_orcamento($1, $2)`, [orc, JSON.stringify({ nome: 'Rui Lima', nif: '123456789', email: 'rui@exemplo.pt' })]);
     const c = await db.query<{ nome: string; email: string }>(`select c.nome, c.email from orcamento o join cliente c on c.id = o.cliente_id where o.id = $1`, [orc]);
     expect(c.rows[0]).toEqual({ nome: 'Rui Lima', email: 'rui@exemplo.pt' });
+  });
+});
+
+describe('proposta', () => {
+  it('guarda o título do serviço e o texto dos direitos e copia-os na revisão', async () => {
+    const v = ((await como(SOCIO, `select public.criar_orcamento('PROJ-2027-0001-MARE-ALTA') v`)).rows[0] as any).v;
+    await como(SOCIO, `select public.guardar_versao($1, $2, $3)`, [v, JSON.stringify({ servico_proposta: 'Campanha para TV', texto_direitos: 'Com direitos TV por 1 ano' }),
+      JSON.stringify([{ ordem: 1, servico: 'Edição vídeo', fase: 'Pós-produção', tipo: 'Trabalho interno', preco_aplicado: 35 }])]);
+    await como(SOCIO, `select public.mudar_estado_versao($1, 'finalizado')`, [v]);
+    const v2 = ((await como(SOCIO, `select public.nova_versao($1) v`, [v])).rows[0] as any).v;
+    const r = await db.query<{ servico_proposta: string; texto_direitos: string }>(`select servico_proposta, texto_direitos from orcamento_versao where id = $1`, [v2]);
+    expect(r.rows[0]).toEqual({ servico_proposta: 'Campanha para TV', texto_direitos: 'Com direitos TV por 1 ano' });
   });
 });
