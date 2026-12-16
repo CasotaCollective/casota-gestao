@@ -172,6 +172,16 @@ export function Editor({ versao, linhas: iniciais, catalogo, podeNovaOpcao, eUlt
         {msg.erro && <p className="erro small" style={{ margin: 0, flexBasis: '100%' }}>{msg.erro}</p>}
       </div>
 
+      {modo === 'editar' && (
+        <div className="card form" style={{ marginBottom: 16 }}>
+          <h3 style={{ margin: 0 }}>Texto da proposta ao cliente</h3>
+            <div className="campo"><span className="rot">Serviço (título na proposta)</span><input disabled={!editavel} value={par.servico} placeholder="ex.: Campanha publicitária para Redes Sociais e TV" onChange={(e) => mudarPar({ servico: e.target.value })} /></div>
+            <div className="campo"><span className="rot">Descrição para o cliente (vai na proposta)</span><textarea disabled={!editavel} rows={4} value={par.descricao} placeholder="ex.: Videoclipe de 3 a 4 minutos, 2 dias de rodagem em Leiria…" onChange={(e) => mudarPar({ descricao: e.target.value })} /></div>
+            {linhas.some((l) => l.fase === DIREITOS && l.incluir) && <div className="campo"><span className="rot">Texto dos direitos incluídos (opcional)</span><input disabled={!editavel} value={par.textoDir} placeholder="automático: Com direitos de imagem para … por 1 ano" onChange={(e) => mudarPar({ textoDir: e.target.value })} /></div>}
+            <p className="small muted" style={{ margin: 0 }}>Na proposta, os direitos incluídos no total aparecem numa linha final; os direitos marcados como opcionais (○) aparecem numa grelha de preços por meio e duração.</p>
+        </div>
+      )}
+
       {modo === 'resumo' ? (
         <div className="grid" style={{ gap: 16 }}>
           <div className="stats" style={{ marginBottom: 0 }}>
@@ -321,7 +331,21 @@ export function Editor({ versao, linhas: iniciais, catalogo, podeNovaOpcao, eUlt
         </div>
 
         <aside className="orc-lado">
-          <div className="card">
+          <div className="card form">
+            <h3 style={{ margin: 0 }}>Parâmetros</h3>
+            <div className="campo"><span className="rot">Nome da opção (opcional)</span><input disabled={!editavel} value={par.nome} placeholder="ex.: Versão completa" onChange={(e) => mudarPar({ nome: e.target.value })} /></div>
+            <div className="lin">
+              <div className="campo"><span className="rot">Imprevistos %</span><input disabled={!editavel} inputMode="decimal" value={par.imp} onChange={(e) => mudarPar({ imp: e.target.value })} /></div>
+              <div className="campo"><span className="rot">Desconto %</span><input disabled={!editavel || versao.modelo === 'LEGADO'} inputMode="decimal" value={par.desc} onChange={(e) => mudarPar({ desc: e.target.value })} /></div>
+            </div>
+            <div className="lin">
+              <div className="campo"><span className="rot">IVA %</span><input disabled={!editavel} inputMode="decimal" value={par.iva} onChange={(e) => mudarPar({ iva: e.target.value })} /></div>
+              <div className="campo"><span className="rot">Validade (dias)</span><input disabled={!editavel} inputMode="numeric" value={par.validade} onChange={(e) => mudarPar({ validade: e.target.value })} /></div>
+            </div>
+            <div className="campo"><span className="rot">Notas internas (não vão para o cliente)</span><textarea disabled={!editavel} rows={3} value={par.notas} onChange={(e) => mudarPar({ notas: e.target.value })} /></div>
+            <p className="small muted" style={{ margin: 0 }}>Custo/hora desta versão: {t(versao.custo_hora)} € (fica fixo na versão).{versao.modelo === 'LEGADO' ? ' Versão de 2026 com o modelo antigo de imprevistos.' : ''}</p>
+          </div>
+          <div className="card orc-resumo-fixo">
             <h3>Resumo</h3>
             <div className="orc-res">
               <span>Serviços</span><b className="n">{eur(tot.servicos)}</b>
@@ -341,24 +365,6 @@ export function Editor({ versao, linhas: iniciais, catalogo, podeNovaOpcao, eUlt
               <span>Margem</span><b className={`n grande ${tot.margem < 0 ? 'erro' : 'ok'}`}>{eur(tot.margem)} <span className="small">({Math.round(tot.margemPct * 100)}%)</span></b>
             </div>
             <div className="small muted" style={{ marginTop: 10 }}>Horas: pré {h(tot.horasPorFase[0])} · produção {h(tot.horasPorFase[1])} · pós {h(tot.horasPorFase[2])}</div>
-          </div>
-          <div className="card form">
-            <h3 style={{ margin: 0 }}>Parâmetros</h3>
-            <div className="campo"><span className="rot">Nome da opção (opcional)</span><input disabled={!editavel} value={par.nome} placeholder="ex.: Versão completa" onChange={(e) => mudarPar({ nome: e.target.value })} /></div>
-            <div className="campo"><span className="rot">Serviço (título na proposta)</span><input disabled={!editavel} value={par.servico} placeholder="ex.: Campanha publicitária para Redes Sociais e TV" onChange={(e) => mudarPar({ servico: e.target.value })} /></div>
-            <div className="campo"><span className="rot">Descrição para o cliente (vai na proposta)</span><textarea disabled={!editavel} rows={4} value={par.descricao} placeholder="ex.: Videoclipe de 3 a 4 minutos, 2 dias de rodagem em Leiria…" onChange={(e) => mudarPar({ descricao: e.target.value })} /></div>
-            {linhas.some((l) => l.fase === DIREITOS && l.incluir) && <div className="campo"><span className="rot">Texto dos direitos incluídos (opcional)</span><input disabled={!editavel} value={par.textoDir} placeholder="automático: Com direitos de imagem para … por 1 ano" onChange={(e) => mudarPar({ textoDir: e.target.value })} /></div>}
-            <p className="small muted" style={{ margin: 0 }}>Na proposta, os direitos incluídos no total aparecem numa linha final; os direitos marcados como opcionais (○) aparecem numa grelha de preços por meio e duração.</p>
-            <div className="lin">
-              <div className="campo"><span className="rot">Imprevistos %</span><input disabled={!editavel} inputMode="decimal" value={par.imp} onChange={(e) => mudarPar({ imp: e.target.value })} /></div>
-              <div className="campo"><span className="rot">Desconto %</span><input disabled={!editavel || versao.modelo === 'LEGADO'} inputMode="decimal" value={par.desc} onChange={(e) => mudarPar({ desc: e.target.value })} /></div>
-            </div>
-            <div className="lin">
-              <div className="campo"><span className="rot">IVA %</span><input disabled={!editavel} inputMode="decimal" value={par.iva} onChange={(e) => mudarPar({ iva: e.target.value })} /></div>
-              <div className="campo"><span className="rot">Validade (dias)</span><input disabled={!editavel} inputMode="numeric" value={par.validade} onChange={(e) => mudarPar({ validade: e.target.value })} /></div>
-            </div>
-            <div className="campo"><span className="rot">Notas internas (não vão para o cliente)</span><textarea disabled={!editavel} rows={3} value={par.notas} onChange={(e) => mudarPar({ notas: e.target.value })} /></div>
-            <p className="small muted" style={{ margin: 0 }}>Custo/hora desta versão: {t(versao.custo_hora)} € (fica fixo na versão).{versao.modelo === 'LEGADO' ? ' Versão de 2026 com o modelo antigo de imprevistos.' : ''}</p>
           </div>
         </aside>
       </div>
