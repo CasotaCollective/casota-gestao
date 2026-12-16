@@ -44,3 +44,5 @@ td.r,th.r{text-align:right}.tabela{overflow-x:auto}
 .stat{display:grid;gap:2px}.stat b{font-size:22px;letter-spacing:-.01em}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
 @media (max-width:860px){.registo{order:-1}}
+.campo{display:grid;gap:4px;align-content:start}.campo>label,.campo>.rot{font-size:13px;color:var(--mute)}
+.escolha,.form label.escolha{display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-size:14px;cursor:pointer}.escolha input{width:auto;margin-top:3px}

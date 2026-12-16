@@ -1,12 +1,13 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { EscolherProjeto, type Escolha, type OpcaoAtividade, type OpcaoProjeto } from '@/components/EscolherProjeto';
-import { registarHoras, criarProjeto } from './actions';
+import { Campo } from '@/components/Campo';
+import { registarHoras, criarProjeto, criarAtividade } from './actions';
 
 const FASES = ['Pré-produção', 'Produção', 'Pós-produção'];
 const RAPIDAS = [0.5, 1, 2, 4, 7];
 
-export function RegistoForm({ dataInicial, projetos, atividades }: { dataInicial: string; projetos: OpcaoProjeto[]; atividades: OpcaoAtividade[] }) {
+export function RegistoForm({ dataInicial, projetos, atividades, pessoaId, pessoaNome }: { dataInicial: string; projetos: OpcaoProjeto[]; atividades: OpcaoAtividade[]; pessoaId?: string; pessoaNome?: string }) {
   const [data, setData] = useState(dataInicial);
   const [escolha, setEscolha] = useState<Escolha>(null);
   const [fase, setFase] = useState('Produção');
@@ -20,7 +21,7 @@ export function RegistoForm({ dataInicial, projetos, atividades }: { dataInicial
     if (!escolha) { setMsg({ erro: 'Escolhe um projeto ou uma atividade interna.' }); return; }
     start(async () => {
       const r = await registarHoras({
-        data, horas: Number(String(horas).replace(',', '.')), tarefa, fase: escolha.tipo === 'projeto' ? fase : null,
+        data, horas: Number(String(horas).replace(',', '.')), tarefa, pessoaId: pessoaId ?? null, fase: escolha.tipo === 'projeto' ? fase : null,
         projetoId: escolha.tipo === 'projeto' ? escolha.id : null, atividadeId: escolha.tipo === 'atividade' ? escolha.id : null,
       });
       setMsg(r);
@@ -30,23 +31,20 @@ export function RegistoForm({ dataInicial, projetos, atividades }: { dataInicial
 
   return (
     <form className="form" onSubmit={submeter}>
-      <h2>Registar horas</h2>
-      <label>Dia<input type="date" value={data} onChange={(e) => setData(e.target.value)} required /></label>
-      <label>Projeto ou atividade
-        <EscolherProjeto projetos={projetos} atividades={atividades} valor={escolha} onChange={setEscolha} criar={criarProjeto} />
-      </label>
+      <h2>{pessoaNome ? `Registar horas de ${pessoaNome.split(' ')[0]}` : 'Registar horas'}</h2>
+      {pessoaNome && <p className="small alerta" style={{ margin: 0 }}>Estás a registar em nome de {pessoaNome}. Fica guardado que foste tu.</p>}
+      <Campo rotulo="Dia" id="rh-dia"><input id="rh-dia" type="date" value={data} onChange={(e) => setData(e.target.value)} required /></Campo>
+      <Campo rotulo="Projeto ou atividade">
+        <EscolherProjeto projetos={projetos} atividades={atividades} valor={escolha} onChange={setEscolha} criar={criarProjeto} criarInterno={criarAtividade} />
+      </Campo>
       {escolha?.tipo === 'projeto' && (
         <div><div className="small muted" style={{ marginBottom: 4 }}>Fase</div>
           <div className="chips">{FASES.map((f) => <button type="button" key={f} className={`chip ${fase === f ? 'on' : ''}`} onClick={() => setFase(f)}>{f}</button>)}</div>
         </div>
       )}
-      <label>Horas
-        <input inputMode="decimal" placeholder="ex.: 2,5" value={horas} onChange={(e) => setHoras(e.target.value)} required />
-      </label>
+      <Campo rotulo="Horas" id="rh-horas"><input id="rh-horas" inputMode="decimal" placeholder="ex.: 2,5" value={horas} onChange={(e) => setHoras(e.target.value)} required /></Campo>
       <div className="chips" style={{ marginTop: -6 }}>{RAPIDAS.map((x) => <button type="button" key={x} className="chip" onClick={() => setHoras(String(x).replace('.', ','))}>{String(x).replace('.', ',')} h</button>)}</div>
-      <label>O que fizeste
-        <textarea rows={4} placeholder="ex.: montagem da primeira versão, revisão com o cliente…" value={tarefa} onChange={(e) => setTarefa(e.target.value)} />
-      </label>
+      <Campo rotulo="O que fizeste" id="rh-tarefa"><textarea id="rh-tarefa" rows={4} placeholder="ex.: montagem da primeira versão, revisão com o cliente…" value={tarefa} onChange={(e) => setTarefa(e.target.value)} /></Campo>
       <button className="btn pri" disabled={pendente}>{pendente ? 'A guardar…' : 'Guardar'}</button>
       {msg.ok && <p className="ok small" style={{ margin: 0 }}>{msg.ok}</p>}
       {msg.erro && <p className="erro small" style={{ margin: 0 }}>{msg.erro}</p>}

@@ -138,7 +138,7 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
         </div>
         <div className="card registo" style={{ alignSelf: 'start' }}>
           {proprio ? <RegistoForm dataInicial={dataInicial} projetos={opcoes} atividades={atividades ?? []} />
-            : <p className="muted">Estás a ver as horas de {quem.nome}. Para registar as tuas, escolhe o teu nome em cima.</p>}
+            : <RegistoForm key={quemId} dataInicial={dataInicial} projetos={opcoes} atividades={atividades ?? []} pessoaId={quemId} pessoaNome={quem.nome} />}
         </div>
       </div>
     </>

@@ -2,12 +2,12 @@
 import { revalidatePath } from 'next/cache';
 import { sessao, eSocio } from '@/lib/sessao';
 import { valida, hojeLisboa } from '@/lib/datas';
-import { custoLiquido, ibanValido, REGIMES_IVA, REGIME_MANUAL, CATEGORIAS, type RegimeIva } from '@/domain/despesas';
+import { custoLiquido, ibanValido, REGIMES_IVA, REGIME_MANUAL, type RegimeIva } from '@/domain/despesas';
 
 export type TipoPag = 'pago_pela_casota' | 'por_pagar' | 'adiantamento' | 'suportado_por_socio';
 export interface NovaDespesa {
   data: string; descricao: string; fornecedor: string; total: number; regime: string; custoManual?: number | null;
-  categoria: string; tipo: TipoPag; projetoId: string | null; investimento: boolean; anos?: number | null;
+  categoria: string; categoriaNova?: boolean; tipo: TipoPag; projetoId: string | null; investimento: boolean; anos?: number | null;
   pagoPorPessoa?: string | null; externoId?: string | null; externoNome?: string; externoIban?: string; scan: boolean;
 }
 
@@ -21,7 +21,20 @@ export async function novaDespesa(d: NovaDespesa): Promise<{ id?: string; erro?:
   if (!d.descricao.trim()) return { erro: 'Escreve uma descrição.' };
   const total = Math.round(Number(d.total) * 100) / 100;
   if (!(total >= 0)) return { erro: 'Total inválido.' };
-  if (!(CATEGORIAS as readonly string[]).includes(d.categoria)) return { erro: 'Escolhe a categoria.' };
+  let categoria = d.categoria.trim().replace(/\s+/g, ' ');
+  if (!categoria) return { erro: 'Escolhe a categoria.' };
+  if (d.categoriaNova) {
+    categoria = categoria.charAt(0).toUpperCase() + categoria.slice(1);
+    const { data: igual } = await sb.from('categoria_despesa').select('nome').ilike('nome', categoria).maybeSingle();
+    if (igual) categoria = igual.nome;
+    else {
+      const { error } = await sb.from('categoria_despesa').insert({ nome: categoria });
+      if (error) return { erro: /nome_norm/.test(error.message) ? 'Já existe uma categoria com esse nome. Escolhe-a na lista.' : erroBonito(error.message) };
+    }
+  } else {
+    const { data: existe } = await sb.from('categoria_despesa').select('nome').eq('nome', categoria).maybeSingle();
+    if (!existe) return { erro: 'Escolhe a categoria da lista.' };
+  }
   let liquido: number;
   if (d.regime === REGIME_MANUAL) {
     liquido = Math.round(Number(d.custoManual) * 100) / 100;
@@ -49,7 +62,7 @@ export async function novaDespesa(d: NovaDespesa): Promise<{ id?: string; erro?:
 
   const { data: nova, error } = await sb.from('despesa').insert({
     data: d.data, descricao: d.descricao.trim(), fornecedor_texto: d.fornecedor.trim() || null, total, regime_iva: d.regime,
-    custo_liquido: liquido, categoria: d.categoria, tratamento: d.investimento ? 'investimento' : 'corrente',
+    custo_liquido: liquido, categoria, tratamento: d.investimento ? 'investimento' : 'corrente',
     anos_amortizacao: d.investimento ? Number(d.anos) : null, tipo: d.tipo,
     projeto_id: d.tipo === 'suportado_por_socio' ? null : d.projetoId, pago_por_pessoa: pagoPorPessoa, pago_por_externo: pagoPorExterno,
     scan_bizdocs: d.scan,

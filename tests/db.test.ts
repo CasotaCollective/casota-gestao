@@ -27,6 +27,7 @@ beforeAll(async () => {
   await db.exec(mig('0003_tipo_direitos_casota.sql'));
   await db.exec(mig('0004_contas_equipa.sql'));
   await db.exec(mig('0005_app_horas_despesas.sql'));
+  await db.exec(mig('0006_supervisao_categorias.sql'));
   await db.exec(`
     insert into pessoa (id, nome, perfil, auth_user_id) values
       (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');
@@ -143,5 +144,27 @@ describe('funções da app', () => {
       values ('2027-01-07', 'Catering', 120, '23% · deduz 100%', 97.56, 'Alimentação', 'pago_pela_casota', 'PROJ-2027-0001-MARE-ALTA')`);
     const r = await db.query<{ id: string; nome: string }>(`select d.id, p.nome from despesa d join pessoa p on p.id = d.criado_por where d.descricao = 'Catering'`);
     expect(r.rows[0]).toEqual({ id: 'D-2027-0001', nome: 'Adriana' });
+  });
+});
+
+describe('supervisão e categorias', () => {
+  it('um sócio regista horas por outra pessoa e fica registado quem alterou; a colaboradora não pode', async () => {
+    const adriana = (await db.query<{ id: string }>(`select id from pessoa where nome='Adriana'`)).rows[0].id;
+    const miguel = (await db.query<{ id: string }>(`select id from pessoa where nome='Miguel'`)).rows[0].id;
+    await como(SOCIO, `select public.registar_horas('2027-01-08', 2, 'PROJ-2027-0001-MARE-ALTA', null, 'Produção', 'Corrigido pelo Miguel', $1)`, [adriana]);
+    const r = await db.query<{ atualizado_por: string }>(`select atualizado_por from registo_horas where pessoa_id = $1 and data = '2027-01-08'`, [adriana]);
+    expect(r.rows[0].atualizado_por).toBe(miguel);
+    await expect(como(COLAB, `select public.registar_horas('2027-01-08', 2, 'PROJ-2027-0001-MARE-ALTA', null, 'Produção', null, $1)`, [miguel])).rejects.toThrow(/Só os sócios/);
+  });
+  it('criar categoria interna: recusa nomes repetidos (sem acentos/maiúsculas) e cria com ID legível', async () => {
+    const r = await como(COLAB, `select public.criar_atividade('Formação interna') r`);
+    expect((r.rows[0] as any).r).toEqual({ id: 'formacao_interna', nome: 'FORMAÇÃO INTERNA' });
+    await expect(como(COLAB, `select public.criar_atividade('formacao  INTERNA')`)).rejects.toThrow(/Já existe a categoria/);
+  });
+  it('categorias de despesa: lista inicial e a colaboradora pode acrescentar', async () => {
+    await como(COLAB, `insert into categoria_despesa (nome) values ('Transportes')`);
+    const r = await como(COLAB, `select count(*)::int n from categoria_despesa`);
+    expect((r.rows[0] as any).n).toBe(15);
+    await expect(como(COLAB, `insert into categoria_despesa (nome) values ('transportes')`)).rejects.toThrow(/nome_norm/);
   });
 });
