@@ -24,6 +24,7 @@ beforeAll(async () => {
   await db.exec('create schema if not exists extensions;' + SUPABASE_STUB);
   await db.exec(mig('0001_base.sql'));
   await db.exec(mig('0002_acessos.sql'));
+  await db.exec(mig('0003_tipo_direitos_casota.sql'));
   await db.exec(`
     insert into pessoa (id, nome, perfil, auth_user_id) values
       (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');
