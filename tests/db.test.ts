@@ -10,7 +10,7 @@ let db: PGlite;
 
 // Simula o que o Supabase já traz: papéis anon/authenticated e auth.uid()
 const SUPABASE_STUB = `
-  create role anon; create role authenticated; create schema auth;
+  create role anon; create role authenticated; create schema auth; create table auth.users (id uuid primary key, email text);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to authenticated; grant usage on schema extensions to authenticated;`;
 
@@ -25,6 +25,7 @@ beforeAll(async () => {
   await db.exec(mig('0001_base.sql'));
   await db.exec(mig('0002_acessos.sql'));
   await db.exec(mig('0003_tipo_direitos_casota.sql'));
+  await db.exec(mig('0004_contas_equipa.sql'));
   await db.exec(`
     insert into pessoa (id, nome, perfil, auth_user_id) values
       (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');
@@ -95,5 +96,19 @@ describe('base de dados: acessos por perfil', () => {
     await db.exec(`set role anon;`);
     await expect(db.query('select * from despesa')).rejects.toThrow(/permission denied/);
     await db.exec('reset role;');
+  });
+});
+
+describe('contas da equipa', () => {
+  it('uma conta nova do Supabase Auth liga-se à pessoa pelo email (sem distinguir maiúsculas)', async () => {
+    await db.exec(`insert into pessoa (nome, perfil, email) values ('Teste Email', 'socio', 'teste@casota.pt')`);
+    await db.exec(`insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000aa', 'Teste@Casota.pt')`);
+    const r = await db.query<{ auth_user_id: string }>(`select auth_user_id from pessoa where nome = 'Teste Email'`);
+    expect(r.rows[0].auth_user_id).toBe('00000000-0000-0000-0000-0000000000aa');
+  });
+  it('um email que não é da equipa não fica ligado a ninguém', async () => {
+    await db.exec(`insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000bb', 'estranho@exemplo.com')`);
+    const r = await db.query(`select 1 from pessoa where auth_user_id = '00000000-0000-0000-0000-0000000000bb'`);
+    expect(r.rows.length).toBe(0);
   });
 });

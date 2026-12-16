@@ -32,3 +32,7 @@
 - Cópia das horas da Adriana no ficheiro dos sócios: IMPORTRANGE até à linha 500 e em #REF! (ela tem 813 registos).
 - Banco de horas com valores diferentes em EXPORT_BANCO e RELATÓRIO FINAL.
 - Pagamentos e ofertas de horas registados como horas negativas.
+
+## Ligação ao Supabase (16/12/2026)
+- Project URL: https://cnkvoryvyxktowmbtuph.supabase.co (a chave publishable entra nas variáveis de ambiente, nunca a secret/service_role).
+- Contas: email @casota.pt de cada pessoa; a conta do Supabase Auth liga-se à ficha da pessoa pelo email (migração 0004).
