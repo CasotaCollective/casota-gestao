@@ -28,6 +28,7 @@ beforeAll(async () => {
   await db.exec(mig('0004_contas_equipa.sql'));
   await db.exec(mig('0005_app_horas_despesas.sql'));
   await db.exec(mig('0006_supervisao_categorias.sql'));
+  await db.exec(mig('0007_possivel_investimento.sql'));
   await db.exec(`
     insert into pessoa (id, nome, perfil, auth_user_id) values
       (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');
@@ -166,5 +167,17 @@ describe('supervisão e categorias', () => {
     const r = await como(COLAB, `select count(*)::int n from categoria_despesa`);
     expect((r.rows[0] as any).n).toBe(15);
     await expect(como(COLAB, `insert into categoria_despesa (nome) values ('transportes')`)).rejects.toThrow(/nome_norm/);
+  });
+});
+
+describe('possível investimento', () => {
+  it('a colaboradora assinala; não consegue lançar como investimento; o sócio converte', async () => {
+    await como(COLAB, `insert into despesa (data, descricao, total, regime_iva, custo_liquido, categoria, tipo, projeto_id, possivel_investimento)
+      values ('2027-01-09', 'Microfone', 300, '23% · deduz 100%', 243.90, 'Equipamento', 'pago_pela_casota', 'PROJ-2027-0001-MARE-ALTA', true)`);
+    await expect(como(COLAB, `insert into despesa (data, descricao, total, regime_iva, custo_liquido, categoria, tipo, projeto_id, tratamento, anos_amortizacao)
+      values ('2027-01-09', 'Câmara', 3000, '23% · deduz 100%', 2439.02, 'Equipamento', 'pago_pela_casota', 'PROJ-2027-0001-MARE-ALTA', 'investimento', 4)`)).rejects.toThrow(/row-level security/);
+    await como(SOCIO, `update despesa set tratamento = 'investimento', anos_amortizacao = 4, possivel_investimento = false where descricao = 'Microfone'`);
+    const r = await db.query<{ tratamento: string }>(`select tratamento from despesa where descricao = 'Microfone'`);
+    expect(r.rows[0].tratamento).toBe('investimento');
   });
 });

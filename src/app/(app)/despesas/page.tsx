@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa, curta } from '@/lib/datas';
 import { eur, num } from '@/lib/formato';
-import { ScanToggle, MarcarPago, CopiarIban } from './Acoes';
+import { ScanToggle, MarcarPago, CopiarIban, DecidirInvestimento } from './Acoes';
 
 type SP = Promise<{ ano?: string; projeto?: string; mes?: string; tipo?: string; scan?: string; ok?: string }>;
 const um = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
@@ -17,20 +17,22 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
   const ano = Number(sp.ano) || Number(hojeLisboa().slice(0, 4));
 
   let q = sb.from('despesa')
-    .select('id, data, descricao, fornecedor_texto, total, custo_liquido, categoria, tipo, tratamento, anos_amortizacao, projeto_id, scan_bizdocs, reembolsado_em, pago_em, criado_por, projeto(nome), pago:pessoa!despesa_pago_por_pessoa_fkey(nome), externo:pessoa_externa(nome, iban)')
+    .select('id, data, descricao, fornecedor_texto, total, custo_liquido, categoria, tipo, tratamento, anos_amortizacao, projeto_id, scan_bizdocs, possivel_investimento, reembolsado_em, pago_em, criado_por, projeto(nome), pago:pessoa!despesa_pago_por_pessoa_fkey(nome), externo:pessoa_externa(nome, iban)')
     .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).order('data', { ascending: false }).order('id', { ascending: false });
   if (sp.projeto === 'geral') q = q.is('projeto_id', null).neq('tipo', 'suportado_por_socio');
   else if (sp.projeto) q = q.eq('projeto_id', sp.projeto);
   if (sp.tipo && TIPOS[sp.tipo]) q = q.eq('tipo', sp.tipo);
   if (sp.scan === 'pendente') q = q.eq('scan_bizdocs', false);
+  if (sp.scan === 'investimento') q = q.eq('possivel_investimento', true);
   if (sp.mes && /^\d{2}$/.test(sp.mes)) q = q.gte('data', `${ano}-${sp.mes}-01`).lt('data', Number(sp.mes) === 12 ? `${ano + 1}-01-01` : `${ano}-${String(Number(sp.mes) + 1).padStart(2, '0')}-01`);
 
-  const [{ data: despesas, error }, { count: pendentes }, { data: projetos }, { data: atalho }, { data: nomeSocios }] = await Promise.all([
+  const [{ data: despesas, error }, { count: pendentes }, { data: projetos }, { data: atalho }, { data: nomeSocios }, { count: porDecidir }] = await Promise.all([
     q,
     sb.from('despesa').select('id', { count: 'exact', head: true }).eq('scan_bizdocs', false),
     sb.from('projeto').select('id, nome').order('nome'),
     sb.from('parametro').select('valor').eq('chave', 'bizdocs_url').order('exercicio', { ascending: false }).limit(1).maybeSingle(),
     sb.from('pagamentos_socios_nome').select('nome').eq('exercicio', ano).maybeSingle(),
+    sb.from('despesa').select('id', { count: 'exact', head: true }).eq('possivel_investimento', true),
   ]);
   const lista = despesas ?? [];
   const total = lista.reduce((a, d) => a + num(d.total), 0);
@@ -53,6 +55,12 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
           </span>
         </div>
       )}
+      {socio && (porDecidir ?? 0) > 0 && (
+        <div className="aviso warn">
+          <span><b>{porDecidir} {porDecidir === 1 ? 'despesa assinalada' : 'despesas assinaladas'} como possível investimento.</b> Decide se passam a investimento.</span>
+          <Link className="btn sm" href={filtro({ scan: 'investimento', ano: undefined, projeto: undefined, mes: undefined, tipo: undefined })}>Ver</Link>
+        </div>
+      )}
       {sp.ok && <div className="aviso good">Despesa {sp.ok} lançada.</div>}
       <div className="cab">
         <div><h1>Despesas {ano}</h1><div className="muted">{nomeProjeto ?? (socio ? 'Todas as despesas' : 'Despesas de projetos')}</div></div>
@@ -70,7 +78,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
           </label>
           <label>Mês<select name="mes" defaultValue={sp.mes ?? ''}><option value="">Todos</option>{MESES.map((m, i) => <option key={m} value={String(i + 1).padStart(2, '0')}>{m}</option>)}</select></label>
           <label>Tipo<select name="tipo" defaultValue={sp.tipo ?? ''}><option value="">Todos</option>{Object.entries(TIPOS).filter(([k]) => socio || k !== 'suportado_por_socio').map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-          <label>Scan BizDocs<select name="scan" defaultValue={sp.scan ?? ''}><option value="">Todos</option><option value="pendente">Só pendentes</option></select></label>
+          <label>Scan BizDocs<select name="scan" defaultValue={sp.scan ?? ''}><option value="">Todos</option><option value="pendente">Só pendentes</option>{socio && <option value="investimento">Possíveis investimentos</option>}</select></label>
         </div>
         <div style={{ display: 'flex', gap: 8 }}><button className="btn sm">Filtrar</button><Link className="btn sm" href="/despesas">Limpar</Link></div>
       </form>
@@ -95,7 +103,8 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
                   <tr key={d.id}>
                     <td className="n small">{curta(d.data)}<div className="muted">{d.id}</div></td>
                     <td><b>{d.descricao}</b><div className="small muted">{[d.fornecedor_texto, d.categoria].filter(Boolean).join(' · ')}</div>
-                      {d.tratamento === 'investimento' && <span className="tag acc">Investimento · {d.anos_amortizacao} anos</span>}</td>
+                      {d.tratamento === 'investimento' && <span className="tag acc">Investimento · {d.anos_amortizacao} anos</span>}
+                      {d.possivel_investimento && (socio ? <DecidirInvestimento id={d.id} /> : <span className="tag warn">Assinalada como possível investimento</span>)}</td>
                     <td className="small">{d.tipo === 'suportado_por_socio' ? <>{nomeSocios?.nome ?? 'Pagamentos de sócios'}<div className="muted">pago por {pago?.nome}</div></> : proj ? <Link href={filtro({ projeto: d.projeto_id! })}>{proj.nome}</Link> : <span className="muted">Despesa geral</span>}</td>
                     <td className="r n">{eur(num(d.total))}</td>
                     <td className="r n">{eur(num(d.custo_liquido))}</td>

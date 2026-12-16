@@ -8,7 +8,7 @@ export type TipoPag = 'pago_pela_casota' | 'por_pagar' | 'adiantamento' | 'supor
 export interface NovaDespesa {
   data: string; descricao: string; fornecedor: string; total: number; regime: string; custoManual?: number | null;
   categoria: string; categoriaNova?: boolean; tipo: TipoPag; projetoId: string | null; investimento: boolean; anos?: number | null;
-  pagoPorPessoa?: string | null; externoId?: string | null; externoNome?: string; externoIban?: string; scan: boolean;
+  pagoPorPessoa?: string | null; externoId?: string | null; externoNome?: string; externoIban?: string; scan: boolean; possivelInvestimento?: boolean;
 }
 
 const erroBonito = (m: string) => /row-level security/.test(m) ? 'Não tens permissão para lançar esta despesa.' : /iban/i.test(m) ? 'IBAN inválido.' : m;
@@ -65,7 +65,7 @@ export async function novaDespesa(d: NovaDespesa): Promise<{ id?: string; erro?:
     custo_liquido: liquido, categoria, tratamento: d.investimento ? 'investimento' : 'corrente',
     anos_amortizacao: d.investimento ? Number(d.anos) : null, tipo: d.tipo,
     projeto_id: d.tipo === 'suportado_por_socio' ? null : d.projetoId, pago_por_pessoa: pagoPorPessoa, pago_por_externo: pagoPorExterno,
-    scan_bizdocs: d.scan,
+    scan_bizdocs: d.scan, possivel_investimento: !socio && !!d.possivelInvestimento,
   }).select('id').single();
   if (error) return { erro: erroBonito(error.message) };
   revalidatePath('/despesas', 'layout');
@@ -84,6 +84,18 @@ export async function marcarPago(id: string, campo: 'reembolsado_em' | 'pago_em'
   const { sb, pessoa } = await sessao();
   if (!eSocio(pessoa)) return { erro: 'Só os sócios marcam pagamentos.' };
   const { error } = await sb.from('despesa').update({ [campo]: hojeLisboa() }).eq('id', id);
+  if (error) return { erro: error.message };
+  revalidatePath('/despesas');
+  return {};
+}
+
+/** Sócio decide sobre uma despesa assinalada como possível investimento: anos = passa a investimento; null = fica despesa corrente. */
+export async function decidirInvestimento(id: string, anos: number | null): Promise<{ erro?: string }> {
+  const { sb, pessoa } = await sessao();
+  if (!eSocio(pessoa)) return { erro: 'Só os sócios decidem investimentos.' };
+  if (anos !== null && !(anos >= 1 && anos <= 20)) return { erro: 'Indica entre 1 e 20 anos.' };
+  const { error } = await sb.from('despesa').update(anos === null ? { possivel_investimento: false }
+    : { possivel_investimento: false, tratamento: 'investimento', anos_amortizacao: anos }).eq('id', id);
   if (error) return { erro: error.message };
   revalidatePath('/despesas');
   return {};

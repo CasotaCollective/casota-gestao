@@ -28,6 +28,7 @@ export function NovaDespesaForm({ hoje, socio, euId, projetos, pessoas, externos
   const [projeto, setProjeto] = useState<Escolha>(null);
   const [geral, setGeral] = useState(false);
   const [investimento, setInvestimento] = useState(false);
+  const [possivel, setPossivel] = useState(false);
   const [anos, setAnos] = useState('3');
   const [quem, setQuem] = useState(euId);            // adiantamento / sócio que pagou
   const [externo, setExterno] = useState('');        // '' = da equipa; 'novo'; ou id
@@ -57,7 +58,7 @@ export function NovaDespesaForm({ hoje, socio, euId, projetos, pessoas, externos
         projetoId: tipo === 'suportado_por_socio' || geral ? null : projeto?.id ?? null, investimento, anos: investimento ? Number(anos) : null,
         pagoPorPessoa: tipo === 'suportado_por_socio' || (tipo === 'adiantamento' && !externo) ? quem : null,
         externoId: tipo === 'adiantamento' && externo && externo !== 'novo' ? externo : null,
-        externoNome: extNome, externoIban: extIban, scan,
+        externoNome: extNome, externoIban: extIban, scan, possivelInvestimento: possivel,
       });
       if (r.erro) setErro(r.erro); else { router.push(`/despesas?ok=${r.id}`); router.refresh(); }
     });
@@ -145,6 +146,12 @@ export function NovaDespesaForm({ hoje, socio, euId, projetos, pessoas, externos
           </label>
           {investimento && <Campo rotulo="Amortiza em quantos anos" style={{ maxWidth: 220 }}><input type="number" min={1} max={20} value={anos} onChange={(e) => setAnos(e.target.value)} /></Campo>}
         </div>
+      )}
+
+      {!socio && (
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--ink)', fontSize: 14 }}>
+          <input type="checkbox" checked={possivel} onChange={(e) => setPossivel(e.target.checked)} style={{ width: 'auto' }} /> Pode ser um investimento (equipamento que dura vários anos) · um sócio decide
+        </label>
       )}
 
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--ink)', fontSize: 14 }}>
