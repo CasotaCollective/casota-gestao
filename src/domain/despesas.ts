@@ -1,6 +1,6 @@
 export const REGIMES_IVA = {
   'Sem IVA / Isento': [0, 0], '6% · deduz 100%': [0.06, 1], '13% · deduz 100%': [0.13, 1], '23% · deduz 100%': [0.23, 1],
-  '23% · não deduz': [0.23, 0], '23% · deduz 50%': [0.23, 0.5],
+  '6% · não deduz': [0.06, 0], '13% · não deduz': [0.13, 0], '23% · não deduz': [0.23, 0], '23% · deduz 50%': [0.23, 0.5],
 } as const;
 export type RegimeIva = keyof typeof REGIMES_IVA;
 export type TipoPagamento = 'Pago pela Casota' | 'Por pagar' | 'Adiantamento' | 'Suportado por sócio';
@@ -29,3 +29,8 @@ export function efeitos(x: Despesa) {
 }
 
 export const ibanValido = (iban: string) => /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban.replace(/\s+/g, '').toUpperCase());
+
+/** Listas fixas (iguais às do ficheiro de despesas de 2026). «Misto / manual»: o custo líquido é escrito à mão. */
+export const REGIME_MANUAL = 'Misto / manual';
+export const CATEGORIAS = ['Alimentação', 'Supermercado', 'Gasolina', 'Gasóleo', 'Ferramentas / Outros', 'Portagens', 'Produção/Materiais',
+  'Adereços', 'Alugueres', 'Subcontratações', 'Escritório', 'Administrativo', 'Equipamento', 'Outros'] as const;

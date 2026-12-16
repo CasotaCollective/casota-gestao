@@ -32,3 +32,20 @@ Ver `docs/DECISOES.md`.
 ## Aplicar o esquema no Supabase
 
 No painel do Supabase: **SQL Editor → New query**, colar `supabase/migrations/0001_base.sql`, correr; depois o mesmo com `0002_acessos.sql`. Nenhuma palavra-passe precisa de sair do painel.
+
+## App (Next.js)
+
+- `npm run dev` — app em http://localhost:3000 (liga ao Supabase de produção com a chave pública).
+- `npm test` — regras de cálculo + base de dados (PostgreSQL embutido).
+- Ecrãs: `/entrar` (link por email), `/horas` (semana, banco, toda a equipa), `/despesas` e `/despesas/nova`.
+
+## Pôr online (Cloudflare Workers)
+
+Ligado ao GitHub: cada envio para `main` publica a app.
+- Build command: `npx opennextjs-cloudflare build`
+- Deploy command: `npx opennextjs-cloudflare deploy`
+- No Supabase (Authentication → URL Configuration): Site URL = endereço da app; Redirect URLs = `https://<endereço>/**`.
+- Os emails de entrada precisam de SMTP próprio no Supabase (Authentication → Emails → SMTP Settings).
+
+## Migrações por aplicar à mão
+Cada ficheiro novo em `supabase/migrations/` é colado uma vez no SQL Editor do Supabase, por ordem.

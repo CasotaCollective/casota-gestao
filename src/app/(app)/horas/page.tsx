@@ -1,0 +1,146 @@
+import Link from 'next/link';
+import { sessao, eSocio } from '@/lib/sessao';
+import { hojeLisboa, segundaDe, somarDias, diasDaSemana, nomeDia, curta, comAno, eFds, valida } from '@/lib/datas';
+import { h, num } from '@/lib/formato';
+import { bancoDeHoras, REGRAS_2027 } from '@/domain/horas';
+import { RegistoForm } from './RegistoForm';
+import { Bloco } from './Bloco';
+
+type SP = Promise<{ semana?: string; pessoa?: string; vista?: string }>;
+const nomeDe = (x: unknown) => (Array.isArray(x) ? x[0]?.nome : (x as { nome?: string } | null)?.nome) ?? '';
+
+export default async function Horas({ searchParams }: { searchParams: SP }) {
+  const sp = await searchParams;
+  const { sb, pessoa } = await sessao();
+  if (!pessoa) return null;
+  const socio = eSocio(pessoa);
+  const hoje = hojeLisboa();
+  const seg = segundaDe(valida(sp.semana) ? sp.semana : hoje);
+  const dom = somarDias(seg, 6);
+  const dias = diasDaSemana(seg);
+  const quemId = socio && sp.pessoa ? sp.pessoa : pessoa.id;
+  const daEquipa = socio && sp.vista === 'equipa';
+  const ano = Number(seg.slice(0, 4));
+  const link = (o: Record<string, string | undefined>) => {
+    const p = new URLSearchParams(Object.entries({ semana: seg, pessoa: sp.pessoa, vista: sp.vista, ...o }).filter(([, v]) => v) as [string, string][]);
+    return `/horas?${p}`;
+  };
+
+  const [{ data: pessoas }, { data: projetos }, { data: aliases }, { data: atividades }] = await Promise.all([
+    sb.from('pessoa').select('id, nome, perfil').eq('ativo', true).order('nome'),
+    sb.from('projeto').select('id, nome, estado').not('estado', 'in', '(cancelado,concluido)').order('criado_em', { ascending: false }),
+    sb.from('projeto_alias').select('texto, projeto_id'),
+    sb.from('atividade_interna').select('id, nome, ausencia').order('nome'),
+  ]);
+  const quem = (pessoas ?? []).find((p) => p.id === quemId) ?? pessoa;
+  const aliasPor = new Map<string, string[]>();
+  for (const a of aliases ?? []) aliasPor.set(a.projeto_id, [...(aliasPor.get(a.projeto_id) ?? []), a.texto]);
+  const opcoes = (projetos ?? []).map((p) => ({ id: p.id, nome: p.nome, aliases: aliasPor.get(p.id) }));
+
+  const cabecalho = (
+    <div className="cab">
+      <div>
+        <h1>Horas</h1>
+        <div className="muted">Semana de {curta(seg)} a {comAno(dom)}</div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        {socio && (
+          <div className="chips">
+            <Link className={`chip ${daEquipa ? 'on' : ''}`} href={link({ vista: 'equipa', pessoa: undefined })}>Toda a equipa</Link>
+            {(pessoas ?? []).map((p) => (
+              <Link key={p.id} className={`chip ${!daEquipa && quemId === p.id ? 'on' : ''}`} href={link({ vista: undefined, pessoa: p.id === pessoa.id ? undefined : p.id })}>
+                {p.nome.split(' ')[0]}
+              </Link>
+            ))}
+          </div>
+        )}
+        <Link className="btn sm" href={link({ semana: somarDias(seg, -7) })}>‹ Anterior</Link>
+        {seg !== segundaDe(hoje) && <Link className="btn sm" href={link({ semana: undefined })}>Esta semana</Link>}
+        <Link className="btn sm" href={link({ semana: somarDias(seg, 7) })}>Seguinte ›</Link>
+      </div>
+    </div>
+  );
+
+  if (daEquipa) {
+    const { data: regs } = await sb.from('registo_horas').select('pessoa_id, data, horas').gte('data', seg).lte('data', dom);
+    const tot = (pid: string, dia?: string) => (regs ?? []).filter((r) => r.pessoa_id === pid && (!dia || r.data === dia)).reduce((a, r) => a + num(r.horas), 0);
+    return (
+      <>
+        {cabecalho}
+        <div className="card tabela">
+          <table>
+            <thead><tr><th>Pessoa</th>{dias.map((d) => <th key={d} className="r">{nomeDia(d).slice(0, 3)} {curta(d)}</th>)}<th className="r">Total</th><th className="r">vs {REGRAS_2027.horasSemana} h</th></tr></thead>
+            <tbody>
+              {(pessoas ?? []).map((p) => {
+                const t = tot(p.id); const dif = t - REGRAS_2027.horasSemana;
+                return (
+                  <tr key={p.id}>
+                    <td><Link href={link({ vista: undefined, pessoa: p.id === pessoa.id ? undefined : p.id })}>{p.nome}</Link></td>
+                    {dias.map((d) => <td key={d} className={`r n ${eFds(d) ? 'muted' : ''}`}>{tot(p.id, d) ? String(tot(p.id, d)).replace('.', ',') : '·'}</td>)}
+                    <td className="r n"><b>{h(t)}</b></td>
+                    <td className={`r n ${dif > 0 ? 'alerta' : dif < 0 ? 'muted' : 'ok'}`}>{dif > 0 ? '+' : ''}{String(dif).replace('.', ',')}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="muted small">A diferença para as {REGRAS_2027.horasSemana} h só entra no banco de horas quando a semana termina.</p>
+      </>
+    );
+  }
+
+  const [{ data: regs }, { data: doAno }, { data: movs }] = await Promise.all([
+    sb.from('registo_horas').select('id, data, horas, fase, tarefa, projeto_id, atividade_id, projeto(nome), atividade_interna(nome)')
+      .eq('pessoa_id', quemId).gte('data', seg).lte('data', dom).order('data').order('id'),
+    sb.from('registo_horas').select('data, horas').eq('pessoa_id', quemId).gte('data', `${ano - 1}-12-25`).lte('data', `${ano + 1}-01-07`),
+    sb.from('movimento_banco').select('data, horas, tipo').eq('pessoa_id', quemId).gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`),
+  ]);
+  const blocos = (regs ?? []).map((r) => ({
+    id: Number(r.id), data: r.data as string, horas: num(r.horas), fase: r.fase as string | null, tarefa: r.tarefa as string | null,
+    atividade: !!r.atividade_id, nome: r.projeto_id ? nomeDe(r.projeto) : nomeDe(r.atividade_interna),
+  }));
+  const totalSemana = blocos.reduce((a, b) => a + b.horas, 0);
+  const pct = Math.min(100, (totalSemana / REGRAS_2027.horasSemana) * 100);
+  const fechada = dom < hoje;
+  const banco = bancoDeHoras((doAno ?? []).map((r) => ({ pessoa: quemId, data: r.data, horas: num(r.horas) })),
+    (movs ?? []).map((m) => ({ pessoa: quemId, data: m.data, horas: num(m.horas), tipo: m.tipo })), quemId, ano, hoje);
+  const proprio = quemId === pessoa.id;
+  const dataInicial = hoje >= seg && hoje <= dom ? hoje : seg;
+
+  return (
+    <>
+      {cabecalho}
+      <div className="stats">
+        <div className="card stat"><span className="muted small">{proprio ? 'Esta semana' : `Semana de ${quem.nome.split(' ')[0]}`}</span><b className="n">{h(totalSemana)}</b>
+          <div className={`barra ${totalSemana > REGRAS_2027.horasSemana ? 'mais' : totalSemana === REGRAS_2027.horasSemana ? 'ok' : ''}`}><i style={{ width: `${pct}%` }} /></div>
+          <span className="small muted">de {REGRAS_2027.horasSemana} h{fechada ? ` · saldo ${totalSemana - REGRAS_2027.horasSemana > 0 ? '+' : ''}${String(totalSemana - REGRAS_2027.horasSemana).replace('.', ',')} h` : ' · semana em curso'}</span>
+        </div>
+        <div className="card stat"><span className="muted small">Banco de horas {ano}</span>
+          <b className={`n ${banco.saldo > REGRAS_2027.limiteBanco ? 'alerta' : ''}`}>{banco.saldo > 0 ? '+' : ''}{h(banco.saldo)}</b>
+          <span className="small muted">{banco.semanas.length} semanas fechadas{banco.saldo > REGRAS_2027.limiteBanco ? ` · acima das ${REGRAS_2027.limiteBanco} h` : ''}</span>
+        </div>
+      </div>
+      <div className="grid g2">
+        <div className="card">
+          <h2>{proprio ? 'A minha semana' : quem.nome}</h2>
+          {dias.map((d) => {
+            const doDia = blocos.filter((b) => b.data === d);
+            const t = doDia.reduce((a, b) => a + b.horas, 0);
+            return (
+              <div className="dia" key={d}>
+                <div className="dia-cab"><span><b>{nomeDia(d)}</b> <span className="muted small">{curta(d)}{d === hoje ? ' · hoje' : ''}</span></span><span className="n muted">{t ? h(t) : ''}</span></div>
+                {doDia.map((b) => <Bloco key={b.id} b={b} editavel={proprio || socio} />)}
+                {!doDia.length && !eFds(d) && <div className="muted small">Sem horas.</div>}
+              </div>
+            );
+          })}
+        </div>
+        <div className="card registo" style={{ alignSelf: 'start' }}>
+          {proprio ? <RegistoForm dataInicial={dataInicial} projetos={opcoes} atividades={atividades ?? []} />
+            : <p className="muted">Estás a ver as horas de {quem.nome}. Para registar as tuas, escolhe o teu nome em cima.</p>}
+        </div>
+      </div>
+    </>
+  );
+}

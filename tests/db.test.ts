@@ -26,6 +26,7 @@ beforeAll(async () => {
   await db.exec(mig('0002_acessos.sql'));
   await db.exec(mig('0003_tipo_direitos_casota.sql'));
   await db.exec(mig('0004_contas_equipa.sql'));
+  await db.exec(mig('0005_app_horas_despesas.sql'));
   await db.exec(`
     insert into pessoa (id, nome, perfil, auth_user_id) values
       (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');
@@ -110,5 +111,37 @@ describe('contas da equipa', () => {
     await db.exec(`insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000bb', 'estranho@exemplo.com')`);
     const r = await db.query(`select 1 from pessoa where auth_user_id = '00000000-0000-0000-0000-0000000000bb'`);
     expect(r.rows.length).toBe(0);
+  });
+});
+
+describe('funções da app', () => {
+  it('criar projeto: igual é recusado, parecido pergunta, forçado cria com ID automático', async () => {
+    await expect(como(COLAB, `select public.criar_projeto('VIDEOCLIPE mare-alta')`)).rejects.toThrow(/Já existe um projeto/);
+    const p = await como(COLAB, `select public.criar_projeto('Videoclipe Maré Alto') r`);
+    expect(JSON.stringify((p.rows[0] as any).r)).toContain('parecidos');
+    const ano = new Date().getFullYear();
+    const n = await como(COLAB, `select public.criar_projeto('Videoclipe Maré Alto', true) r`);
+    expect((n.rows[0] as any).r.id).toBe(`PROJ-${ano}-0001-VIDEOCLIPE-MARE-ALTO`);
+    const q = await como(COLAB, `select public.criar_projeto('Documentário Serra da Estrela') r`);
+    expect((q.rows[0] as any).r.id).toBe(`PROJ-${ano}-0002-DOCUMENTARIO-SERRA-DA-ESTRELA`);
+    const quem = await db.query<{ nome: string }>(`select pe.nome from projeto p join pessoa pe on pe.id = p.criado_por where p.id = $1`, [`PROJ-${ano}-0002-DOCUMENTARIO-SERRA-DA-ESTRELA`]);
+    expect(quem.rows[0].nome).toBe('Adriana');
+  });
+  it('registar horas no mesmo projeto, dia e fase soma ao bloco existente e junta a tarefa', async () => {
+    await como(COLAB, `select public.registar_horas('2027-01-06', 2, 'PROJ-2027-0001-MARE-ALTA', null, 'Pós-produção', 'Montagem')`);
+    await como(COLAB, `select public.registar_horas('2027-01-06', 1.5, 'PROJ-2027-0001-MARE-ALTA', null, 'Pós-produção', 'Cor')`);
+    const r = await como(COLAB, `select horas, tarefa from registo_horas where data = '2027-01-06' and fase = 'Pós-produção'`);
+    expect(r.rows.length).toBe(1);
+    expect(Number((r.rows[0] as any).horas)).toBe(3.5);
+    expect((r.rows[0] as any).tarefa).toBe('Montagem · Cor');
+  });
+  it('uma conta sem pessoa ligada não regista horas', async () => {
+    await expect(como('00000000-0000-0000-0000-0000000000cc', `select public.registar_horas('2027-01-06', 1, 'PROJ-2027-0001-MARE-ALTA', null, 'Produção')`)).rejects.toThrow(/não está ligada/);
+  });
+  it('despesa nova recebe ID D-ano-número e fica com quem a lançou', async () => {
+    await como(COLAB, `insert into despesa (data, descricao, total, regime_iva, custo_liquido, categoria, tipo, projeto_id)
+      values ('2027-01-07', 'Catering', 120, '23% · deduz 100%', 97.56, 'Alimentação', 'pago_pela_casota', 'PROJ-2027-0001-MARE-ALTA')`);
+    const r = await db.query<{ id: string; nome: string }>(`select d.id, p.nome from despesa d join pessoa p on p.id = d.criado_por where d.descricao = 'Catering'`);
+    expect(r.rows[0]).toEqual({ id: 'D-2027-0001', nome: 'Adriana' });
   });
 });

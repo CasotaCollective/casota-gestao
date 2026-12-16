@@ -1,0 +1,60 @@
+'use server';
+import { revalidatePath } from 'next/cache';
+import { sessao } from '@/lib/sessao';
+import { valida } from '@/lib/datas';
+
+const FASES = ['Pré-produção', 'Produção', 'Pós-produção'];
+const limpaErro = (m: string) =>
+  /registo_horas_horas_check/.test(m) ? 'Um bloco não pode passar das 24 h num dia.' :
+  /um_bloco_por_dia/.test(m) ? 'Já existe um bloco nesse dia com esse projeto e fase.' :
+  /row-level security/.test(m) ? 'Não tens permissão para isto.' : m;
+
+export async function registarHoras(f: {
+  data: string; horas: number; projetoId?: string | null; atividadeId?: string | null; fase?: string | null; tarefa?: string;
+}): Promise<{ ok?: string; erro?: string }> {
+  const { sb, pessoa } = await sessao();
+  if (!pessoa) return { erro: 'Conta sem pessoa associada.' };
+  if (!valida(f.data)) return { erro: 'Data inválida.' };
+  const horas = Math.round(Number(f.horas) * 100) / 100;
+  if (!(horas > 0 && horas <= 24)) return { erro: 'Indica entre 0,25 e 24 horas.' };
+  if (!f.projetoId === !f.atividadeId) return { erro: 'Escolhe um projeto ou uma atividade interna.' };
+  if (f.projetoId && !FASES.includes(f.fase ?? '')) return { erro: 'Escolhe a fase do projeto.' };
+  let q = sb.from('registo_horas').select('id').eq('pessoa_id', pessoa.id).eq('data', f.data);
+  q = f.projetoId ? q.eq('projeto_id', f.projetoId).eq('fase', f.fase!) : q.eq('atividade_id', f.atividadeId!);
+  const { data: existente } = await q.maybeSingle();
+  const { error } = await sb.rpc('registar_horas', {
+    p_data: f.data, p_horas: horas, p_projeto: f.projetoId ?? null, p_atividade: f.atividadeId ?? null,
+    p_fase: f.projetoId ? f.fase : null, p_tarefa: f.tarefa ?? null,
+  });
+  if (error) return { erro: limpaErro(error.message) };
+  revalidatePath('/horas');
+  return { ok: existente ? 'Somado ao bloco que já existia nesse dia.' : 'Horas registadas.' };
+}
+
+export async function editarBloco(id: number, horas: number, tarefa: string): Promise<{ erro?: string }> {
+  const { sb } = await sessao();
+  const h = Math.round(Number(horas) * 100) / 100;
+  if (!(h > 0 && h <= 24)) return { erro: 'Indica entre 0,25 e 24 horas.' };
+  const { error, count } = await sb.from('registo_horas')
+    .update({ horas: h, tarefa: tarefa.trim() || null, atualizado_em: new Date().toISOString() }, { count: 'exact' }).eq('id', id);
+  if (error) return { erro: limpaErro(error.message) };
+  if (!count) return { erro: 'Não foi possível alterar este bloco.' };
+  revalidatePath('/horas');
+  return {};
+}
+
+export async function apagarBloco(id: number): Promise<{ erro?: string }> {
+  const { sb } = await sessao();
+  const { error } = await sb.from('registo_horas').delete().eq('id', id);
+  if (error) return { erro: limpaErro(error.message) };
+  revalidatePath('/horas');
+  return {};
+}
+
+export async function criarProjeto(nome: string, forcar: boolean): Promise<{ id?: string; parecidos?: { id: string; nome: string }[]; erro?: string }> {
+  const { sb } = await sessao();
+  const { data, error } = await sb.rpc('criar_projeto', { p_nome: nome, p_forcar: forcar });
+  if (error) return { erro: limpaErro(error.message) };
+  revalidatePath('/horas');
+  return data as { id?: string; parecidos?: { id: string; nome: string }[] };
+}
