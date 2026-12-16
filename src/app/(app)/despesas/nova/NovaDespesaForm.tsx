@@ -5,6 +5,7 @@ import { EscolherProjeto, type Escolha, type OpcaoProjeto } from '@/components/E
 import { custoLiquido, ibanValido, REGIMES_IVA, REGIME_MANUAL, type RegimeIva } from '@/domain/despesas';
 import { eur } from '@/lib/formato';
 import { Campo } from '@/components/Campo';
+import { EscolherData } from '@/components/EscolherData';
 import { novaDespesa, type TipoPag } from '../actions';
 import { criarProjeto } from '../../horas/actions';
 
@@ -72,7 +73,7 @@ export function NovaDespesaForm({ hoje, socio, euId, projetos, pessoas, externos
   return (
     <form className="form" onSubmit={guardar}>
       <div className="lin">
-        <Campo rotulo="Data da fatura" id="d-data"><input id="d-data" type="date" value={data} onChange={(e) => setData(e.target.value)} required /></Campo>
+        <Campo rotulo="Data da fatura" id="d-data"><EscolherData id="d-data" valor={data} onChange={setData} /></Campo>
         <Campo rotulo="Fornecedor"><input value={fornecedor} onChange={(e) => setFornecedor(e.target.value)} placeholder="ex.: Pingo Doce" /></Campo>
       </div>
       <Campo rotulo="Descrição"><input value={descricao} onChange={(e) => setDescricao(e.target.value)} required placeholder="ex.: Almoço da equipa na rodagem" /></Campo>

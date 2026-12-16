@@ -2,6 +2,7 @@
 import { useState, useTransition } from 'react';
 import { EscolherProjeto, type Escolha, type OpcaoAtividade, type OpcaoProjeto } from '@/components/EscolherProjeto';
 import { Campo } from '@/components/Campo';
+import { EscolherData } from '@/components/EscolherData';
 import { registarHoras, criarProjeto, criarAtividade } from './actions';
 
 const FASES = ['Pré-produção', 'Produção', 'Pós-produção'];
@@ -33,7 +34,7 @@ export function RegistoForm({ dataInicial, projetos, atividades, pessoaId, pesso
     <form className="form" onSubmit={submeter}>
       <h2>{pessoaNome ? `Registar horas de ${pessoaNome.split(' ')[0]}` : 'Registar horas'}</h2>
       {pessoaNome && <p className="small alerta" style={{ margin: 0 }}>Estás a registar em nome de {pessoaNome}. Fica guardado que foste tu.</p>}
-      <Campo rotulo="Dia" id="rh-dia"><input id="rh-dia" type="date" value={data} onChange={(e) => setData(e.target.value)} required /></Campo>
+      <Campo rotulo="Dia" id="rh-dia"><EscolherData id="rh-dia" valor={data} onChange={setData} /></Campo>
       <Campo rotulo="Projeto ou atividade">
         <EscolherProjeto projetos={projetos} atividades={atividades} valor={escolha} onChange={setEscolha} criar={criarProjeto} criarInterno={criarAtividade} />
       </Campo>
