@@ -7,7 +7,7 @@ App de gestão operacional e financeira da Casota Collective (substitui os Googl
 | Parte | Estado |
 | --- | --- |
 | Regras de domínio (`src/domain`) | Orçamento, horas/banco/fecho mensal, despesas, ativos, duplicados de projeto |
-| Testes (`npm test`) | 68 testes; reproduzem ao cêntimo 12 versões reais de orçamento e os 46 ativos do cadastro de 2026 |
+| Testes (`npm test`) | 80 testes, incluindo a base de dados num PostgreSQL embutido (PGlite); reproduzem ao cêntimo 12 versões reais de orçamento e os 46 ativos do cadastro de 2026 |
 | Esquema da base (`supabase/migrations`) | Base para a Fase 1 e o MVP (projetos, orçamentos, horas, despesas, ativos, produção, auditoria) |
 | Interface (Next.js) | Por fazer: começa quando o repositório e o Supabase estiverem criados |
 
@@ -28,3 +28,7 @@ npm test
 - Projetos: nomes comparados sem acentos, maiúsculas, espaços ou travessões; iguais bloqueiam, parecidos perguntam.
 
 Ver `docs/DECISOES.md`.
+
+## Aplicar o esquema no Supabase
+
+No painel do Supabase: **SQL Editor → New query**, colar `supabase/migrations/0001_base.sql`, correr; depois o mesmo com `0002_acessos.sql`. Nenhuma palavra-passe precisa de sair do painel.

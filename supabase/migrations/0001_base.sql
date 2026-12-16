@@ -1,12 +1,13 @@
 -- Casota · Gestão — esquema base (Fase 1 + MVP de uso diário)
 -- Regras: IDs estáveis, valores em numeric(12,2), datas em Europe/Lisbon, nada de totais guardados
 -- exceto snapshots imutáveis (versões de orçamento fechadas, fechos mensais).
-create extension if not exists unaccent;
-create extension if not exists pg_trgm;
+create schema if not exists extensions;            -- no Supabase já existe
+create extension if not exists unaccent with schema extensions;
+create extension if not exists pg_trgm with schema extensions;
 
 -- Normalização de nomes (igual ao domínio): sem acentos, minúsculas, sem pontuação/travessões.
 create or replace function public.normalizar(t text) returns text language sql immutable as $$
-  select trim(regexp_replace(lower(public.unaccent(coalesce(t, ''))), '[^a-z0-9]+', ' ', 'g'))
+  select trim(regexp_replace(lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(t, ''))), '[^a-z0-9]+', ' ', 'g'))
 $$;
 
 -- ---------- pessoas e perfis ----------
@@ -54,7 +55,7 @@ create table projeto (
   criado_por uuid references pessoa(id)
 );
 create unique index projeto_nome_unico on projeto (nome_norm);   -- impede «Maré-Alta» e «mare alta» em duplicado
-create index projeto_nome_trgm on projeto using gin (nome_norm gin_trgm_ops);
+create index projeto_nome_trgm on projeto using gin (nome_norm extensions.gin_trgm_ops);
 create table projeto_alias (                     -- nomes históricos (migração da 11_LISTA_MESTRA)
   texto text primary key,
   texto_norm text generated always as (public.normalizar(texto)) stored unique,

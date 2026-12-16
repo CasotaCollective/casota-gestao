@@ -1,0 +1,98 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import { PGlite } from '@electric-sql/pglite';
+import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
+import { readFileSync } from 'node:fs';
+
+const mig = (f: string) => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8');
+const SOCIO = '00000000-0000-0000-0000-000000000001', COLAB = '00000000-0000-0000-0000-000000000002';
+let db: PGlite;
+
+// Simula o que o Supabase já traz: papéis anon/authenticated e auth.uid()
+const SUPABASE_STUB = `
+  create role anon; create role authenticated; create schema auth;
+  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  grant usage on schema auth to authenticated; grant usage on schema extensions to authenticated;`;
+
+async function como(uid: string | null, sql: string, params: unknown[] = []) {
+  await db.exec(uid ? `set role authenticated; set request.jwt.claim.sub = '${uid}';` : `reset role;`);
+  try { return await db.query(sql, params); } finally { await db.exec('reset role;'); }
+}
+
+beforeAll(async () => {
+  db = await PGlite.create({ extensions: { unaccent, pg_trgm } });
+  await db.exec('create schema if not exists extensions;' + SUPABASE_STUB);
+  await db.exec(mig('0001_base.sql'));
+  await db.exec(mig('0002_acessos.sql'));
+  await db.exec(`
+    insert into pessoa (id, nome, perfil, auth_user_id) values
+      (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');
+    insert into custo_hora (valor, inicio) values (24, '2027-01-01');
+    insert into projeto (id, nome, exercicio_origem) values ('PROJ-2027-0001-MARE-ALTA', 'Videoclipe Maré Alta', 2027);
+    insert into ativo (id, descricao, valor, vida_anos, inicio) values ('A1', 'Microfone', 763.41, 4, '2027-02-10');
+    insert into despesa (id, data, descricao, total, regime_iva, custo_liquido, categoria, tipo, projeto_id)
+      values ('D1', '2027-02-04', 'Atores', 1300, 'Sem IVA / Isento', 1300, 'Subcontratações', 'pago_pela_casota', 'PROJ-2027-0001-MARE-ALTA');
+    insert into despesa (id, data, descricao, total, regime_iva, custo_liquido, categoria, tipo, tratamento, anos_amortizacao, pago_por_pessoa)
+      values ('D2', '2027-03-08', 'Telemóvel', 899, '23% · deduz 100%', 730.89, 'Equipamento', 'suportado_por_socio', 'investimento', 3, (select id from pessoa where nome='Miguel'));`);
+});
+
+describe('base de dados: integridade', () => {
+  it('não deixa criar «videoclipe maré-alta» se já existe «Videoclipe Maré Alta»', async () => {
+    await expect(db.query(`insert into projeto (id, nome, exercicio_origem) values ('P-X', 'videoclipe  MARE-alta', 2027)`)).rejects.toThrow(/projeto_nome_unico/);
+  });
+  it('horas: ou projeto ou atividade, nunca texto livre; registar de novo o mesmo bloco é recusado (soma-se na app)', async () => {
+    const p = (await db.query<{ id: string }>(`select id from pessoa where nome='Adriana'`)).rows[0].id;
+    await db.query(`insert into registo_horas (pessoa_id, data, horas, projeto_id, fase) values ($1, '2027-01-05', 2, 'PROJ-2027-0001-MARE-ALTA', 'Produção')`, [p]);
+    await expect(db.query(`insert into registo_horas (pessoa_id, data, horas, projeto_id, fase) values ($1, '2027-01-05', 1, 'PROJ-2027-0001-MARE-ALTA', 'Produção')`, [p])).rejects.toThrow(/um_bloco_por_dia/);
+    await expect(db.query(`insert into registo_horas (pessoa_id, data, horas) values ($1, '2027-01-05', 1)`, [p])).rejects.toThrow(/check/);
+  });
+  it('versão fechada é imutável e só uma opção pode ser adjudicada', async () => {
+    await db.exec(`
+      insert into orcamento (id, projeto_id) values ('ORC-1', 'PROJ-2027-0001-MARE-ALTA');
+      insert into orcamento_versao (id, orcamento_id, opcao, versao, custo_hora) values ('ORC-1-A-V01', 'ORC-1', 'A', 1, 24), ('ORC-1-B-V01', 'ORC-1', 'B', 1, 24);
+      insert into orcamento_linha (versao_id, ordem, servico, fase, tipo, preco_aplicado) values ('ORC-1-A-V01', 1, 'Edição vídeo', 'Pós-produção', 'Trabalho interno', 35);
+      update orcamento_versao set estado = 'adjudicado' where id = 'ORC-1-A-V01';`);
+    await expect(db.query(`update orcamento_linha set preco_aplicado = 40 where versao_id = 'ORC-1-A-V01'`)).rejects.toThrow(/está fechada/);
+    await expect(db.query(`update orcamento_versao set estado = 'adjudicado' where id = 'ORC-1-B-V01'`)).rejects.toThrow(/uma_opcao_adjudicada/);
+  });
+  it('pagamentos de sócios não têm projeto', async () => {
+    await expect(db.query(`insert into despesa (id, data, descricao, total, regime_iva, custo_liquido, categoria, tipo, projeto_id, pago_por_pessoa)
+      values ('D9', '2027-03-01', 'x', 10, 'Sem IVA / Isento', 10, 'Outros', 'suportado_por_socio', 'PROJ-2027-0001-MARE-ALTA', (select id from pessoa limit 1))`)).rejects.toThrow(/check/);
+  });
+  it('IBAN inválido é recusado', async () => {
+    await expect(db.query(`insert into pessoa_externa (nome, iban) values ('Rita', 'PT50 1234')`)).rejects.toThrow(/check/);
+    await db.query(`insert into pessoa_externa (nome, iban) values ('Rita', 'PT50 0002 0123 1234 5678 9015 4')`);
+  });
+});
+
+describe('base de dados: acessos por perfil', () => {
+  it('sócio vê tudo', async () => {
+    expect((await como(SOCIO, 'select id from despesa')).rows).toHaveLength(2);
+    expect((await como(SOCIO, 'select id from ativo')).rows).toHaveLength(1);
+    expect((await como(SOCIO, 'select * from custo_hora')).rows).toHaveLength(1);
+  });
+  it('colaboradora vê despesas de projetos, mas não pagamentos de sócios, ativos, custos/hora nem orçamentos', async () => {
+    expect((await como(COLAB, 'select id from despesa')).rows.map((r: any) => r.id)).toEqual(['D1']);
+    expect((await como(COLAB, 'select id from ativo')).rows).toHaveLength(0);
+    expect((await como(COLAB, 'select * from custo_hora')).rows).toHaveLength(0);
+    expect((await como(COLAB, 'select * from orcamento_versao')).rows).toHaveLength(0);
+  });
+  it('colaboradora só regista horas em seu nome', async () => {
+    const adriana = (await db.query<{ id: string }>(`select id from pessoa where nome='Adriana'`)).rows[0].id;
+    const miguel = (await db.query<{ id: string }>(`select id from pessoa where nome='Miguel'`)).rows[0].id;
+    await expect(como(COLAB, `insert into registo_horas (pessoa_id, data, horas, projeto_id, fase) values ($1, '2027-01-06', 2, 'PROJ-2027-0001-MARE-ALTA', 'Produção')`, [miguel])).rejects.toThrow(/row-level security/);
+    await como(COLAB, `insert into registo_horas (pessoa_id, data, horas, projeto_id, fase) values ($1, '2027-01-06', 2, 'PROJ-2027-0001-MARE-ALTA', 'Produção')`, [adriana]);
+  });
+  it('colaboradora não lança despesas “suportado por sócio” nem investimentos', async () => {
+    const adriana = (await db.query<{ id: string }>(`select id from pessoa where nome='Adriana'`)).rows[0].id;
+    await expect(como(COLAB, `insert into despesa (id, data, descricao, total, regime_iva, custo_liquido, categoria, tipo, tratamento, anos_amortizacao, projeto_id, criado_por)
+      values ('D7', '2027-03-01', 'x', 10, 'Sem IVA / Isento', 10, 'Outros', 'pago_pela_casota', 'investimento', 3, 'PROJ-2027-0001-MARE-ALTA', $1)`, [adriana])).rejects.toThrow(/row-level security/);
+    await como(COLAB, `insert into despesa (id, data, descricao, total, regime_iva, custo_liquido, categoria, tipo, projeto_id, criado_por)
+      values ('D8', '2027-03-01', 'Almoço equipa', 12.5, 'Sem IVA / Isento', 12.5, 'Alimentação', 'pago_pela_casota', 'PROJ-2027-0001-MARE-ALTA', $1)`, [adriana]);
+  });
+  it('sem sessão (anon) não vê nada', async () => {
+    await db.exec(`set role anon;`);
+    await expect(db.query('select * from despesa')).rejects.toThrow(/permission denied/);
+    await db.exec('reset role;');
+  });
+});
