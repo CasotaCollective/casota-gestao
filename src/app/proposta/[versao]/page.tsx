@@ -29,9 +29,19 @@ export default async function Proposta({ params, searchParams }: { params: Promi
   const data = /^\d{4}-\d{2}-\d{2}$/.test(sp.data ?? '') ? sp.data! : v.data_envio ?? hojeLisboa();
   const avisos = [!cli?.nome && 'falta o nome do cliente', !v.descricao && 'falta a descrição para o cliente', v.estado === 'rascunho' && 'esta versão ainda está em rascunho'].filter(Boolean) as string[];
 
+  const servico = v.servico_proposta || proj?.nome || '';
+  const dados = {
+    cliente: cli?.nome ?? 'Cliente', data: dataPt(data), servico, descricao: v.descricao ?? '',
+    valorServicos: p.valorServicos !== null ? valor(p.valorServicos) : null,
+    grelha: p.grelha ? { duracoes: p.grelha.duracoes.map(duracao), meios: p.grelha.meios.map((m) => ({ nome: m.nome, valores: m.valores.map((x) => (x === null ? '—' : `${valor(x)}*`)) })) } : null,
+    linhaDireitos: p.linhaDireitos ? { texto: p.linhaDireitos.texto, valor: valor(p.linhaDireitos.valor) } : null,
+    condicoes: CONDICOES(v.validade_dias ?? 30), empresa: EMPRESA,
+  };
+  const limpo = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase();
+  const ficheiro = `Orcamento_${data.slice(0, 4)}_${limpo(proj?.nome ?? 'PROJETO')}${v.opcao !== 'A' ? `_${v.opcao}` : ''}_V${String(v.versao).padStart(2, '0')}.pdf`;
   return (
     <>
-      <Imprimir avisos={avisos} voltar={`/orcamentos/${orc.id}?v=${v.id}`} data={data} />
+      <Imprimir avisos={avisos} voltar={`/orcamentos/${orc.id}?v=${v.id}`} data={data} dados={dados} ficheiro={ficheiro} />
       <div className="folha">
         <header className="cabeca">
           {/* eslint-disable-next-line @next/next/no-img-element */}

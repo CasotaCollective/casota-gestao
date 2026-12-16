@@ -166,7 +166,7 @@ export function Editor({ versao, linhas: iniciais, catalogo, podeNovaOpcao, eUlt
           {eUltima && versao.estado === 'adjudicado' && <button className="btn sm" disabled={p} onClick={() => estado('adjudicacao_anulada', 'Anular a adjudicação?')}>Anular adjudicação</button>}
           {eUltima && !editavel && <button className="btn sm" disabled={p} onClick={() => nova(false)}>Nova revisão</button>}
           {podeNovaOpcao && <button className="btn sm" disabled={p} onClick={() => nova(true)}>+ Opção alternativa</button>}
-          <button className="btn sm" disabled={p} onClick={() => { if (sujo) { setMsg({ erro: 'Guarda as alterações antes de abrir a proposta.' }); return; } window.open(`/proposta/${encodeURIComponent(versao.id)}`, '_blank'); }}>Proposta para o cliente ↗</button>
+          <button className="btn sm" disabled={p} onClick={() => { if (sujo) { setMsg({ erro: 'Guarda as alterações antes de abrir a proposta.' }); return; } window.open(`/proposta/${encodeURIComponent(versao.id)}`, '_blank'); }}>Proposta em PDF ↗</button>
           {eUltima && ['rascunho', 'finalizado', 'enviado'].includes(versao.estado) && <button className="btn sm lixo" disabled={p} onClick={() => estado('cancelado', 'Cancelar esta opção do orçamento?')}>Cancelar</button>}
         </div>
         {msg.erro && <p className="erro small" style={{ margin: 0, flexBasis: '100%' }}>{msg.erro}</p>}

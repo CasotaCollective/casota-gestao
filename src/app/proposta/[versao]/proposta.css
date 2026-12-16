@@ -31,7 +31,8 @@ body:has(.folha) { background: #e9eaee; color: #000; }
 .barra-prop input { width: auto; padding: 4px 6px; }
 .barra-prop .aviso-prop { color: #a35a00; }
 .barra-prop .dica { color: #777; font-size: 12px; flex-basis: 100%; }
-@media print {
+@media print { .barra-prop{display:none} }
+@media screen and (max-width:0) {
   body:has(.folha) { background: #fff; }
   .barra-prop { display: none; }
   .folha { margin: 0; box-shadow: none; min-height: 297mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
