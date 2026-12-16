@@ -6,16 +6,18 @@ import { ESTADOS, type LinhaDb } from '@/lib/orcamentos';
 import { num } from '@/lib/formato';
 import { Editor } from './Editor';
 import { NomeProjeto } from './NomeProjeto';
+import { Cliente } from './Cliente';
 
 export default async function Orcamento({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
   const { id } = await params; const sp = await searchParams;
   const { sb, pessoa } = await sessao();
   if (!eSocio(pessoa)) return <div className="card"><p className="muted">Os orçamentos só estão disponíveis para os sócios.</p></div>;
-  const { data: orc } = await sb.from('orcamento').select('id, criado_em, projeto(id, nome, estado)').eq('id', decodeURIComponent(id)).maybeSingle();
+  const { data: orc } = await sb.from('orcamento').select('id, criado_em, projeto(id, nome, estado), cliente(nome, nif, morada, email, telefone, contacto)').eq('id', decodeURIComponent(id)).maybeSingle();
   if (!orc) notFound();
   const proj = (Array.isArray(orc.projeto) ? orc.projeto[0] : orc.projeto) as { id: string; nome: string; estado: string };
+  const cli = (Array.isArray(orc.cliente) ? orc.cliente[0] : orc.cliente) as Record<string, string | null> | null;
   const [{ data: versoes }, { data: catalogo }] = await Promise.all([
-    sb.from('orcamento_versao').select('id, opcao, nome_opcao, versao, estado, tipo, modelo, taxa_iva, imprevistos_pct, desconto_pct, custo_hora, motivo, data_envio, data_adjudicacao, validade_dias, notas, atualizado_em')
+    sb.from('orcamento_versao').select('id, opcao, nome_opcao, versao, estado, tipo, modelo, taxa_iva, imprevistos_pct, desconto_pct, custo_hora, motivo, data_envio, data_adjudicacao, validade_dias, notas, descricao, atualizado_em')
       .eq('orcamento_id', orc.id).order('opcao').order('versao'),
     sb.from('servico_catalogo').select('id, servico, categoria, fase, tipo, unidade, preco_tabela, conta_horas').eq('ativo', true).order('fase').order('categoria').order('servico'),
   ]);
@@ -51,12 +53,13 @@ export default async function Orcamento({ params, searchParams }: { params: Prom
           </div>
         )}
       </div>
+      <Cliente orcId={orc.id} inicial={{ nome: cli?.nome ?? '', nif: cli?.nif ?? '', morada: cli?.morada ?? '', email: cli?.email ?? '', telefone: cli?.telefone ?? '', contacto: cli?.contacto ?? '' }} />
       {atual.id !== ultimaDaOpcao.id && <div className="aviso warn">Estás a ver uma versão antiga (V{String(atual.versao).padStart(2, '0')}). <Link href={`/orcamentos/${orc.id}?v=${ultimaDaOpcao.id}`}>Ver a mais recente</Link></div>}
       {atual.motivo && <p className="small muted">Motivo desta revisão: {atual.motivo}</p>}
       <Editor key={atual.id + atual.estado}
         versao={{ id: atual.id, opcao: atual.opcao, versao: atual.versao, estado: atual.estado, nome_opcao: atual.nome_opcao, modelo: atual.modelo,
           taxa_iva: num(atual.taxa_iva), imprevistos_pct: num(atual.imprevistos_pct), desconto_pct: num(atual.desconto_pct), custo_hora: num(atual.custo_hora),
-          validade_dias: atual.validade_dias, notas: atual.notas, data_envio: atual.data_envio ? curta(atual.data_envio) : null,
+          validade_dias: atual.validade_dias, notas: atual.notas, descricao: atual.descricao, data_envio: atual.data_envio ? curta(atual.data_envio) : null,
           data_adjudicacao: atual.data_adjudicacao ? curta(String(atual.data_adjudicacao).slice(0, 10)) : null }}
         linhas={(linhas ?? []) as LinhaDb[]} catalogo={(catalogo ?? []).map((c) => ({ ...c, preco_tabela: num(c.preco_tabela) }))}
         podeNovaOpcao={opcoes.length < 4} eUltima={atual.id === ultimaDaOpcao.id} orcId={orc.id} />

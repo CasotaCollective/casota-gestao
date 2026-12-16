@@ -30,6 +30,7 @@ beforeAll(async () => {
   await db.exec(mig('0006_supervisao_categorias.sql'));
   await db.exec(mig('0007_possivel_investimento.sql'));
   await db.exec(mig('0008_orcamentos.sql'));
+  await db.exec(mig('0009_direitos_cliente.sql'));
   await db.exec(`
     insert into pessoa (id, nome, perfil, auth_user_id) values
       (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');
@@ -218,5 +219,25 @@ describe('orçamentos', () => {
     const a = await db.query(`select 1 from projeto_alias where texto = 'Videoclipe Maré Alta' and projeto_id = 'PROJ-2027-0001-MARE-ALTA'`);
     expect(a.rows.length).toBe(1);
     await expect(como(SOCIO, `select public.renomear_projeto('PROJ-2027-0001-MARE-ALTA', 'Videoclipe Maré Alto')`)).rejects.toThrow(/Já existe/);
+  });
+});
+
+describe('direitos e cliente', () => {
+  it('guarda direitos com titular/duração/território, copia-os na revisão e liga o cliente', async () => {
+    const v = ((await como(SOCIO, `select public.criar_orcamento('PROJ-2027-0001-MARE-ALTA') v`)).rows[0] as any).v;
+    const orc = (await db.query<{ orcamento_id: string }>(`select orcamento_id from orcamento_versao where id = $1`, [v])).rows[0].orcamento_id;
+    await como(SOCIO, `select public.guardar_versao($1, $2, $3)`, [v, JSON.stringify({ descricao: 'Videoclipe de 3 minutos' }), JSON.stringify([
+      { ordem: 1, servico: 'Direitos TV', fase: 'Direitos / licenciamento', tipo: 'Direitos Casota', unidade: 'Licença', preco_aplicado: 1500, direitos_titular: 'Casota', direitos_meses: 24, direitos_territorio: 'Portugal' },
+      { ordem: 2, servico: 'Direitos TV', fase: 'Direitos / licenciamento', tipo: 'Direitos terceiros', unidade: 'Licença', preco_aplicado: 400, direitos_titular: 'Ana Silva', direitos_meses: 24, direitos_territorio: 'Portugal' },
+    ])]);
+    await como(SOCIO, `select public.mudar_estado_versao($1, 'finalizado')`, [v]);
+    const v2 = ((await como(SOCIO, `select public.nova_versao($1) v`, [v])).rows[0] as any).v;
+    const r = await db.query<{ direitos_titular: string; direitos_meses: number }>(`select direitos_titular, direitos_meses from orcamento_linha where versao_id = $1 order by ordem`, [v2]);
+    expect(r.rows.map((x) => x.direitos_titular)).toEqual(['Casota', 'Ana Silva']);
+    const d = await db.query<{ descricao: string }>(`select descricao from orcamento_versao where id = $1`, [v2]);
+    expect(d.rows[0].descricao).toBe('Videoclipe de 3 minutos');
+    await como(SOCIO, `select public.guardar_cliente_orcamento($1, $2)`, [orc, JSON.stringify({ nome: 'Rui Lima', nif: '123456789', email: 'rui@exemplo.pt' })]);
+    const c = await db.query<{ nome: string; email: string }>(`select c.nome, c.email from orcamento o join cliente c on c.id = o.cliente_id where o.id = $1`, [orc]);
+    expect(c.rows[0]).toEqual({ nome: 'Rui Lima', email: 'rui@exemplo.pt' });
   });
 });

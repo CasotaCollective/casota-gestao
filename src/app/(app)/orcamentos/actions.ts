@@ -68,3 +68,13 @@ export async function renomearProjeto(id: string, nome: string): Promise<{ erro?
     return {};
   } catch (e) { return { erro: (e as Error).message }; }
 }
+
+export async function guardarCliente(orc: string, c: Record<string, string>): Promise<{ erro?: string }> {
+  try {
+    const { sb } = await socio();
+    const { error } = await sb.rpc('guardar_cliente_orcamento', { p_orc: orc, p_cliente: c });
+    if (error) return { erro: limpa(error.message) };
+    revalidatePath('/orcamentos', 'layout');
+    return {};
+  } catch (e) { return { erro: (e as Error).message }; }
+}

@@ -13,6 +13,7 @@ export interface LinhaDb {
   id?: number; ordem: number; servico_id: number | null; servico: string; papel: string | null; categoria: string | null; fase: string; tipo: string;
   unidade: string | null; equipa: number | string; quantidade: number | string; preco_tabela: number | string | null; preco_aplicado: number | string;
   custo_ext_unit: number | string | null; horas_pessoa: number | string; incluir: boolean;
+  direitos_titular?: string | null; direitos_meses?: number | null; direitos_territorio?: string | null;
 }
 export interface VersaoDb {
   id: string; opcao: string; nome_opcao: string | null; versao: number; estado: string; modelo: ModeloFinanceiro; taxa_iva: number | string;
@@ -26,3 +27,8 @@ export const paraDominio = (l: LinhaDb): LinhaOrcamento => ({
 export const totaisVersao = (v: VersaoDb) => calcVersao((v.orcamento_linha ?? []).map(paraDominio), {
   modelo: v.modelo, imprevistosPct: num(v.imprevistos_pct), descontoPct: num(v.desconto_pct), taxaIva: num(v.taxa_iva), custoHora: num(v.custo_hora),
 });
+
+export const NOME_TIPO: Record<string, string> = {
+  'Trabalho interno': 'Interno (horas da equipa)', 'Custo direto': 'Custo externo (compra, aluguer…)', 'Subcontratação': 'Subcontratação',
+  'Direitos terceiros': 'Direitos de terceiros · custo', 'Direitos Casota': 'Direitos Casota · receita',
+};
