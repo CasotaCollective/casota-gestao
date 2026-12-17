@@ -1,8 +1,9 @@
 -- Importação de 2026 · 5 · Despesas fixas e pessoal (44 linhas, 24 valores reais mensais). Pode correr mais do que uma vez.
 begin;
 delete from despesa_fixa where origem = 'migracao_2026';
-insert into despesa_fixa (grupo, categoria, descricao, pessoas, n_pessoas, periodicidade, valor, inicio, fim, sujeito_ss, taxa_ss, observacoes, origem, criado_por)
-select grupo, categoria, descricao, pessoas, n::numeric, periodicidade, valor::numeric, inicio::date, fim::date, ss::boolean, taxa::numeric, obs, 'migracao_2026', null from (values
+insert into despesa_fixa (grupo, categoria, descricao, pessoas, n_pessoas, periodicidade, valor, inicio, fim, sujeito_ss, taxa_ss, taxa_ss_fim, observacoes, origem, criado_por)
+select grupo, categoria, descricao, pessoas, n::numeric, periodicidade, valor::numeric, inicio::date, fim::date, ss::boolean, taxa::numeric,
+  case when taxa::numeric = 0.11875 then '2031-06-30'::date end, obs, 'migracao_2026', null from (values
 ('estrutura', 'Renda / Espaço de trabalho', 'SERRA', null, 1.0, 'mensal', 87.5, '2026-01-01', null, false, null, null),
 ('estrutura', 'Subscrições / Software', 'Vimeo', null, 1.0, 'mensal', 7.5, '2026-01-01', null, false, null, null),
 ('estrutura', 'Subscrições / Software', 'Google Work Casota', null, 1.0, 'mensal', 16.2, '2026-01-01', null, false, null, null),
@@ -41,10 +42,10 @@ select grupo, categoria, descricao, pessoas, n::numeric, periodicidade, valor::n
 ('pessoal', 'Sócios', 'Subsídio Natal', 'Manel, Miguel, Pedro, Rui, Telmo', 5.0, 'mensal', 76.67, '2026-01-01', '2026-04-30', true, null, null),
 ('pessoal', 'Sócios', 'Subsídio Natal', 'Manel, Miguel, Pedro, Rui, Telmo', 5.0, 'mensal', 100.0, '2026-05-01', null, true, null, null),
 ('pessoal', 'Colaboradores', 'Bolsa de estágio', 'Adriana', 1.0, 'mensal', 1181.69, '2026-01-01', '2026-06-30', true, null, null),
-('pessoal', 'Colaboradores', 'Bolsa de estágio', 'Adriana', 1.0, 'mensal', 164.07, '2026-07-01', '2026-07-04', true, 0.11875, 'Segurança Social patronal com redução de 50%'),
-('pessoal', 'Colaboradores', 'Vencimento base', 'Adriana', 1.0, 'mensal', 920.0, '2026-07-05', null, true, 0.11875, 'Segurança Social patronal com redução de 50%'),
-('pessoal', 'Colaboradores', 'Subsídio férias', 'Adriana', 1.0, 'mensal', 83.64, '2026-07-05', null, true, 0.11875, 'Segurança Social patronal com redução de 50%'),
-('pessoal', 'Colaboradores', 'Subsídio Natal', 'Adriana', 1.0, 'mensal', 75.62, '2026-07-05', null, true, 0.11875, 'Segurança Social patronal com redução de 50%'),
+('pessoal', 'Colaboradores', 'Bolsa de estágio', 'Adriana', 1.0, 'mensal', 164.07, '2026-07-01', '2026-07-04', true, 0.11875, 'Segurança Social patronal com redução de 50% durante 5 anos (até junho de 2031)'),
+('pessoal', 'Colaboradores', 'Vencimento base', 'Adriana', 1.0, 'mensal', 920.0, '2026-07-05', null, true, 0.11875, 'Segurança Social patronal com redução de 50% durante 5 anos (até junho de 2031)'),
+('pessoal', 'Colaboradores', 'Subsídio férias', 'Adriana', 1.0, 'mensal', 83.64, '2026-07-05', null, true, 0.11875, 'Segurança Social patronal com redução de 50% durante 5 anos (até junho de 2031)'),
+('pessoal', 'Colaboradores', 'Subsídio Natal', 'Adriana', 1.0, 'mensal', 75.62, '2026-07-05', null, true, 0.11875, 'Segurança Social patronal com redução de 50% durante 5 anos (até junho de 2031)'),
 ('pessoal', 'Sócios', 'Subsídio alimentação', 'Manel, Miguel, Pedro, Rui, Telmo', 1.0, 'mensal', 1046.0, '2026-01-01', null, false, null, 'Valor variável: estimativa mensal do grupo; o valor real de cada mês substitui-a.'),
 ('pessoal', 'Colaboradores', 'Subsídio alimentação', 'Adriana', 1.0, 'mensal', 209.2, '2026-01-01', null, false, null, 'Valor variável: estimativa mensal do grupo; o valor real de cada mês substitui-a.')
 ) as v(grupo, categoria, descricao, pessoas, n, periodicidade, valor, inicio, fim, ss, taxa, obs);

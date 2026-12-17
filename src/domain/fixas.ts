@@ -5,6 +5,21 @@ export interface LinhaFixa {
   valor: number; nPessoas: number; inicio: string; fim: string | null; sujeitoSS: boolean;
   /** Taxa própria de Segurança Social patronal (ex.: redução de 50% no primeiro emprego); vazio = taxa geral. */
   taxaSS?: number | null;
+  /** Último dia em que vale a taxa própria (ex.: fim da redução de 5 anos); a partir do mês seguinte aplica-se a taxa geral. */
+  taxaSSFim?: string | null;
+}
+
+/** Taxa de Segurança Social de uma linha num mês (1–12) do ano. */
+export function taxaNoMes(l: Pick<LinhaFixa, 'taxaSS' | 'taxaSSFim'>, ano: number, mes: number, geral: number): number {
+  if (l.taxaSS == null) return geral;
+  if (l.taxaSSFim && `${ano}-${String(mes).padStart(2, '0')}-01` > l.taxaSSFim) return geral;
+  return l.taxaSS;
+}
+
+/** Meses (arredondados) que faltam até uma data, a partir de «hoje». */
+export function mesesAte(hoje: string, data: string): number {
+  const [a, m, d] = hoje.split('-').map(Number), [b, n, e] = data.split('-').map(Number);
+  return (b - a) * 12 + (n - m) + (e >= d ? 0 : -1);
 }
 const PASSO: Record<Periodicidade, number> = { mensal: 1, trimestral: 3, semestral: 6, anual: 12, unico: 0 };
 
@@ -40,7 +55,7 @@ export function resumoFixas(linhas: (LinhaFixa & { reais?: Record<number, number
   for (const l of linhas) {
     const v = porMes(l, ano, l.reais);
     const chave = l.grupo === 'pessoal' ? `Pessoal - ${l.categoria}` : l.categoria;
-    somar(chave, l.grupo === 'pessoal' && l.sujeitoSS ? v.map((x) => x * (1 + (l.taxaSS ?? taxaSS))) : v);
+    somar(chave, l.grupo === 'pessoal' && l.sujeitoSS ? v.map((x, i) => x * (1 + taxaNoMes(l, ano, i + 1, taxaSS))) : v);
   }
   const r2 = (x: number) => Math.round(x * 100) / 100;
   const categorias = [...cat.entries()].map(([nome, meses]) => ({ nome, meses: meses.map(r2), total: r2(meses.reduce((a, x) => a + x, 0)) }));

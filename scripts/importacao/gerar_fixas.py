@@ -11,7 +11,7 @@ for x in d['estrutura']:
 for x in d['pessoal']:
     taxa = 0.11875 if x['categoria'] == 'Colaboradores' and x['inicio'] >= '2026-07-01' else None
     linhas.append(('pessoal', x['categoria'], x['descricao'], x['pessoas'], x['n'], x['periodicidade'], x['valor'], x['inicio'], fim(x['fim']), True, taxa,
-                   'Segurança Social patronal com redução de 50%' if taxa else x['obs']))
+                   'Segurança Social patronal com redução de 50% durante 5 anos (até junho de 2031)' if taxa else x['obs']))
 reais = []
 for x in d['variaveis']:
     estimativa = next((v for v in reversed(x['meses']) if v), 0)
@@ -24,8 +24,9 @@ rvals = ',\n'.join('(' + ', '.join(q(c) for c in r) + ')' for r in reais)
 sql = f"""-- Importação de 2026 · 5 · Despesas fixas e pessoal ({len(linhas)} linhas, {len(reais)} valores reais mensais). Pode correr mais do que uma vez.
 begin;
 delete from despesa_fixa where origem = 'migracao_2026';
-insert into despesa_fixa (grupo, categoria, descricao, pessoas, n_pessoas, periodicidade, valor, inicio, fim, sujeito_ss, taxa_ss, observacoes, origem, criado_por)
-select grupo, categoria, descricao, pessoas, n::numeric, periodicidade, valor::numeric, inicio::date, fim::date, ss::boolean, taxa::numeric, obs, 'migracao_2026', null from (values
+insert into despesa_fixa (grupo, categoria, descricao, pessoas, n_pessoas, periodicidade, valor, inicio, fim, sujeito_ss, taxa_ss, taxa_ss_fim, observacoes, origem, criado_por)
+select grupo, categoria, descricao, pessoas, n::numeric, periodicidade, valor::numeric, inicio::date, fim::date, ss::boolean, taxa::numeric,
+  case when taxa::numeric = 0.11875 then '2031-06-30'::date end, obs, 'migracao_2026', null from (values
 {vals}
 ) as v(grupo, categoria, descricao, pessoas, n, periodicidade, valor, inicio, fim, ss, taxa, obs);
 insert into despesa_fixa_valor (fixa_id, mes, valor)

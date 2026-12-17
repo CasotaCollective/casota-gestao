@@ -4,6 +4,7 @@ import { amortizacaoGestao, amortizacaoDoAno } from './ativos';
 export interface DespesaEx {
   id: string; data: string; custo: number; tipo: 'pago_pela_casota' | 'por_pagar' | 'adiantamento' | 'suportado_por_socio' | string;
   tratamento: 'corrente' | 'investimento' | string; projeto: boolean; porRever: boolean; reembolsado: boolean; anos?: number | null; descricao?: string;
+  categoria?: string | null; subcategoria?: string | null; /** permuta: paga em trabalho para outro projeto (anula-se no exercício) */ permuta?: boolean;
 }
 export interface AtivoEx {
   id: string; descricao: string; valor: number; vida: number; inicio: string; acumuladaAnterior?: number | null; confirmada?: number | null;
@@ -41,13 +42,24 @@ export function calcExercicio(e: {
 }) {
   const ateMes = e.ateMes ?? 12;
   const doAno = e.despesas.filter((d) => d.data.startsWith(String(e.ano)) && Number(d.data.slice(5, 7)) <= ateMes);
-  const correntes = doAno.filter((d) => d.tratamento === 'corrente' && !d.porRever);
+  const correntes = doAno.filter((d) => d.tratamento === 'corrente' && !d.porRever && !d.permuta);
+  const permutas = doAno.filter((d) => d.permuta && !d.porRever);
   const soma = (l: DespesaEx[]) => r2(l.reduce((a, d) => a + d.custo, 0));
   const gerais = soma(correntes.filter((d) => d.tipo !== 'suportado_por_socio' && !d.projeto));
   const projetos = soma(correntes.filter((d) => d.tipo !== 'suportado_por_socio' && d.projeto));
   const socios = soma(correntes.filter((d) => d.tipo === 'suportado_por_socio'));
   const porRever = doAno.filter((d) => d.porRever);
   const adiantamentos = doAno.filter((d) => d.tipo === 'adiantamento' && !d.reembolsado);
+
+  // despesas por categoria e subcategoria (subcontratações, alugueres, …)
+  const cats = new Map<string, { total: number; n: number; subs: Map<string, { total: number; n: number }> }>();
+  for (const d of correntes) {
+    const k = d.categoria || 'Sem categoria', sk = d.subcategoria || '—';
+    const c = cats.get(k) ?? { total: 0, n: 0, subs: new Map() }; c.total += d.custo; c.n++;
+    const sc = c.subs.get(sk) ?? { total: 0, n: 0 }; sc.total += d.custo; sc.n++; c.subs.set(sk, sc); cats.set(k, c);
+  }
+  const porCategoria = [...cats.entries()].map(([nome, c]) => ({ nome, total: r2(c.total), n: c.n,
+    subs: [...c.subs.entries()].map(([nome, x]) => ({ nome, total: r2(x.total), n: x.n })).sort((a, b) => b.total - a.total) })).sort((a, b) => b.total - a.total);
 
   // amortizações: cadastro de ativos + investimentos lançados nas despesas que ainda não têm ativo (provisórios)
   const ligadas = new Set(e.ativos.map((a) => a.despesaId).filter(Boolean));
@@ -72,6 +84,7 @@ export function calcExercicio(e: {
     resultado, irc: imp, liquido: r2(resultado - imp.total),
     porRever: { n: porRever.length, valor: soma(porRever), lista: porRever },
     adiantamentos: { n: adiantamentos.length, valor: soma(adiantamentos) },
+    permutas: { n: permutas.length, valor: soma(permutas), lista: permutas }, porCategoria,
     investimento: { casota: investCasota, socios: investSocios, total: r2(investCasota + investSocios) },
     bens: bens.sort((a, b) => b.amortizacao - a.amortizacao), porAnoCompra: [...porAnoCompra.entries()].sort(),
   };

@@ -15,7 +15,7 @@ export async function carregarExercicio(sb: SupabaseClient, ano: number, ateMes 
     sb.from('despesa_fixa').select('*'),
     sb.from('despesa_fixa_valor').select('fixa_id, mes, valor').gte('mes', `${ano}-01-01`).lte('mes', `${ano}-12-01`),
     todos<Record<string, unknown>>((de, ate) => sb.from('despesa')
-      .select('id, data, descricao, fornecedor_texto, custo_liquido, tipo, tratamento, projeto_id, por_rever, reembolsado_em, anos_amortizacao')
+      .select('id, data, descricao, fornecedor_texto, custo_liquido, tipo, tratamento, projeto_id, por_rever, reembolsado_em, anos_amortizacao, categoria, subcategoria, compensa_projeto_id')
       .or(`and(data.gte.${ano}-01-01,data.lte.${ano}-12-31),tratamento.eq.investimento`).order('id').range(de, ate)),
     sb.from('ativo').select('id, descricao, valor, vida_anos, inicio, acumulada_toc_inicial, suportado_por_socio, provisorio, despesa_id, amortizacao_confirmada(exercicio, valor)'),
     sb.from('pagamentos_socios_nome').select('nome').eq('exercicio', ano).maybeSingle(),
@@ -26,7 +26,7 @@ export async function carregarExercicio(sb: SupabaseClient, ano: number, ateMes 
     const reais: Record<number, number> = {};
     for (const v of valores ?? []) if (v.fixa_id === l.id) reais[Number(String(v.mes).slice(5, 7))] = num(v.valor);
     return { id: l.id, grupo: l.grupo, categoria: l.categoria, descricao: l.descricao, periodicidade: l.periodicidade as Periodicidade, valor: num(l.valor),
-      nPessoas: num(l.n_pessoas), inicio: l.inicio, fim: l.fim, sujeitoSS: l.sujeito_ss, taxaSS: l.taxa_ss === null ? null : num(l.taxa_ss), reais } as LinhaFixa & { reais: Record<number, number> };
+      nPessoas: num(l.n_pessoas), inicio: l.inicio, fim: l.fim, sujeitoSS: l.sujeito_ss, taxaSS: l.taxa_ss === null ? null : num(l.taxa_ss), taxaSSFim: l.taxa_ss_fim ?? null, reais } as LinhaFixa & { reais: Record<number, number> };
   });
   const fx = resumoFixas(linhas, ano, taxa);
   const fixas = fx.meses.slice(0, ateMes).reduce((a, x) => a + x, 0);
@@ -34,6 +34,7 @@ export async function carregarExercicio(sb: SupabaseClient, ano: number, ateMes 
     id: String(d.id), data: String(d.data), custo: num(d.custo_liquido), tipo: String(d.tipo), tratamento: String(d.tratamento), projeto: !!d.projeto_id,
     porRever: !!d.por_rever, reembolsado: !!d.reembolsado_em, anos: d.anos_amortizacao == null ? null : num(d.anos_amortizacao),
     descricao: [d.descricao, d.fornecedor_texto].filter(Boolean).join(' · '),
+    categoria: (d.categoria as string) ?? null, subcategoria: (d.subcategoria as string) ?? null, permuta: !!d.compensa_projeto_id,
   }));
   const as: AtivoEx[] = (ativosDb ?? []).map((a) => {
     const conf = ((a.amortizacao_confirmada ?? []) as { exercicio: number; valor: number }[]).find((c) => c.exercicio === ano);

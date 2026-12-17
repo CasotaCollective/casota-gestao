@@ -5,7 +5,7 @@ import { sessao, eSocio } from '@/lib/sessao';
 async function socio() { const s = await sessao(); if (!eSocio(s.pessoa)) throw new Error('Só os sócios mexem nas despesas fixas.'); return s; }
 const data = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const fim = (e: { message: string } | null) => (e ? { erro: e.message } : (revalidatePath('/fixas'), {}));
-export interface DadosFixa { grupo: string; categoria: string; descricao: string; pessoas: string; nPessoas: number; periodicidade: string; valor: number; inicio: string; fim: string; sujeitoSS: boolean; taxaSS: string; observacoes: string }
+export interface DadosFixa { grupo: string; categoria: string; descricao: string; pessoas: string; nPessoas: number; periodicidade: string; valor: number; inicio: string; fim: string; sujeitoSS: boolean; taxaSS: string; taxaSSFim?: string; observacoes: string }
 
 export async function guardarFixa(d: DadosFixa, id?: number): Promise<{ erro?: string }> {
   try {
@@ -17,7 +17,7 @@ export async function guardarFixa(d: DadosFixa, id?: number): Promise<{ erro?: s
     const linha = {
       grupo: d.grupo, categoria: d.categoria.trim(), descricao: d.descricao.trim(), pessoas: d.pessoas.trim() || null, n_pessoas: Number(d.nPessoas),
       periodicidade: d.periodicidade, valor: Number(d.valor), inicio: d.inicio, fim: d.fim || null, sujeito_ss: d.grupo === 'pessoal' && d.sujeitoSS,
-      taxa_ss: d.taxaSS.trim() ? Number(d.taxaSS.replace(',', '.')) / 100 : null, observacoes: d.observacoes.trim() || null,
+      taxa_ss: d.taxaSS.trim() ? Number(d.taxaSS.replace(',', '.')) / 100 : null, taxa_ss_fim: d.taxaSS.trim() && d.taxaSSFim ? d.taxaSSFim : null, observacoes: d.observacoes.trim() || null,
     };
     const { error } = id ? await sb.from('despesa_fixa').update(linha).eq('id', id) : await sb.from('despesa_fixa').insert(linha);
     return fim(error);

@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { sessao, eSocio } from '@/lib/sessao';
 import { eur, h, num } from '@/lib/formato';
@@ -18,15 +19,16 @@ export default async function FichaProjeto({ params }: { params: Promise<{ id: s
   const id = decodeURIComponent((await params).id);
   const { sb, pessoa } = await sessao();
   if (!eSocio(pessoa)) return <div className="card"><p className="muted">A ficha de projeto só está disponível para os sócios.</p></div>;
-  const [{ data: p }, orc, nums, { data: hp }, { data: ofertas }, { data: desp }, { data: fats }, { data: outros }, { data: orcs }] = await Promise.all([
+  const [{ data: p }, orc, nums, { data: hp }, { data: ofertas }, { data: desp }, { data: fats }, { data: outros }, { data: orcs }, { data: permutas }] = await Promise.all([
     sb.from('projeto').select('id, nome, estado, exercicio_origem, tipo, cliente(nome)').eq('id', id).maybeSingle(),
     orcados(sb, id), numeros(sb, id),
     sb.rpc('horas_projeto', { p_projeto: id }),
     sb.from('horas_oferecidas').select('id, horas, motivo, data, pessoa(nome)').eq('projeto_id', id),
-    sb.from('despesa').select('id, data, descricao, fornecedor_texto, custo_liquido, categoria, tipo, tratamento, por_rever').eq('projeto_id', id).order('data', { ascending: false }),
+    sb.from('despesa').select('id, data, descricao, fornecedor_texto, custo_liquido, categoria, subcategoria, tipo, tratamento, por_rever, compensa_projeto_id, destino:projeto!despesa_compensa_projeto_id_fkey(nome)').eq('projeto_id', id).order('data', { ascending: false }),
     sb.from('fatura_projeto').select('valor, fatura(id, data, cliente_nome, descricao, base, anulada)').eq('projeto_id', id),
     sb.from('outro_proveito').select('data, entidade, descricao, valor').eq('projeto_id', id),
     sb.from('orcamento').select('id, orcamento_versao(id, opcao, versao, estado)').eq('projeto_id', id),
+    sb.from('despesa').select('id, descricao, custo_liquido, origem:projeto!despesa_projeto_id_fkey(nome)').eq('compensa_projeto_id', id),
   ]);
   if (!p) return <div className="card"><h1>Projeto não encontrado</h1><p className="muted">{id}</p><Link href="/projetos">Voltar aos projetos</Link></div>;
   const o = orc.get(id), n = nums.get(id), r = resultado(o, n);
@@ -46,6 +48,9 @@ export default async function FichaProjeto({ params }: { params: Promise<{ id: s
   const faturas = (fats ?? []).map((f) => ({ valor: num(f.valor), f: (Array.isArray(f.fatura) ? f.fatura[0] : f.fatura) as { id: string; data: string; cliente_nome: string; descricao: string; base: number; anulada: boolean } }))
     .filter((x) => x.f && !x.f.anulada).sort((a, b) => b.f.data.localeCompare(a.f.data));
   const despesas = (desp ?? []).filter((d) => d.tratamento === 'corrente');
+  const cat = new Map<string, number>();
+  for (const d of despesas) if (!d.por_rever) { const k = [d.categoria || 'Sem categoria', d.subcategoria].filter(Boolean).join(' · '); cat.set(k, (cat.get(k) ?? 0) + num(d.custo_liquido)); }
+  const porCat = [...cat.entries()].sort((a, b) => b[1] - a[1]);
   const invest = (desp ?? []).filter((d) => d.tratamento === 'investimento');
   const versoes = (orcs ?? []).flatMap((x) => ((x.orcamento_versao ?? []) as { id: string; opcao: string; versao: number; estado: string }[]).map((v) => ({ ...v, orcamento: x.id })));
   const horasPrev = o?.horas ?? null;
@@ -81,6 +86,7 @@ export default async function FichaProjeto({ params }: { params: Promise<{ id: s
             <thead><tr><th /><th className="r">Previsto</th><th className="r">Real</th><th className="r">Diferença</th></tr></thead>
             <tbody>
               <tr><td>Receita</td><td className="r n">{o?.venda != null ? eur(o.venda) : '—'}</td><td className="r n">{eur(n?.faturado ?? 0)}<div className="small muted">faturado</div></td><td className="r n">{dif(n?.faturado ?? 0, o?.venda ?? null, true)}</td></tr>
+              {(n?.em_especie ?? 0) > 0 && <tr><td>Receita em espécie<div className="small muted">permuta: {(permutas ?? []).map((x) => `${x.descricao} (${((Array.isArray(x.origem) ? x.origem[0] : x.origem) as { nome: string } | null)?.nome ?? ''})`).join('; ')}</div></td><td /><td className="r n">{eur(n!.em_especie)}</td><td /></tr>}
               <tr><td>Horas</td><td className="r n">{horasPrev !== null ? h(horasPrev) : '—'}</td><td className="r n">{h(n?.horas ?? 0)}</td>
                 <td className="r n">{horasPrev !== null ? <span className={(n?.horas ?? 0) > horasPrev ? 'alerta' : 'ok'}>{(n?.horas ?? 0) > horasPrev ? '+' : '−'}{h(Math.abs((n?.horas ?? 0) - horasPrev))}</span> : '—'}</td></tr>
               {FASES.map((f, i) => (
@@ -118,9 +124,14 @@ export default async function FichaProjeto({ params }: { params: Promise<{ id: s
       <div className="grid g2" style={{ alignItems: 'start', marginTop: 16 }}>
         <section className="card tabela">
           <h2>Despesas <span className="muted small" style={{ fontWeight: 400 }}>{eur(n?.despesas ?? 0)} · {despesas.length}</span></h2>
+          {porCat.length > 0 && (
+            <div className="orc-res small" style={{ marginBottom: 12 }}>
+              {porCat.map(([k, v]) => <Fragment key={k}><span>{k}</span><b className="n">{eur(v)}</b></Fragment>)}
+            </div>
+          )}
           <table className="small">
             <tbody>
-              {despesas.slice(0, 15).map((d) => <tr key={d.id} style={d.por_rever ? { opacity: 0.55 } : undefined}><td className="n muted">{curta(d.data)}</td><td>{d.descricao}<div className="muted">{[d.fornecedor_texto, d.categoria].filter(Boolean).join(' · ')}{d.por_rever ? ' · por rever (não conta)' : ''}</div></td><td className="r n">{eur(num(d.custo_liquido))}</td></tr>)}
+              {despesas.slice(0, 15).map((d) => <tr key={d.id} style={d.por_rever ? { opacity: 0.55 } : undefined}><td className="n muted">{curta(d.data)}</td><td>{d.descricao}<div className="muted">{[d.fornecedor_texto, d.categoria].filter(Boolean).join(' · ')}{d.por_rever ? ' · por rever (não conta)' : ''}{d.compensa_projeto_id ? ` · permuta: paga em trabalho para ${((Array.isArray(d.destino) ? d.destino[0] : d.destino) as { nome: string } | null)?.nome ?? d.compensa_projeto_id}` : ''}</div></td><td className="r n">{eur(num(d.custo_liquido))}</td></tr>)}
               {!despesas.length && <tr><td className="muted">Sem despesas.</td></tr>}
             </tbody>
           </table>

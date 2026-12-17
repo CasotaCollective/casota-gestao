@@ -22,6 +22,12 @@ describe('ativos: reproduz as amortizações de 2026 do _CADASTRO_ATIVOS', () =>
     expect(irc(-5000, { pme: 0.15, geral: 0.19, limitePme: 50000, derrama: 0.015 }).total).toBe(0);
     expect(amortizacaoAteMes({ id: 'x', descricao: '', valor: 1200, vida: 1, inicio: '2027-01-10', socio: false, provisorio: false }, 2027, 3)).toBeCloseTo(300, 2);
   });
+  it('redução da SS até uma data: depois volta à taxa geral', async () => {
+    const { resumoFixas, mesesAte } = await import('../src/domain/fixas');
+    const l = { grupo: 'pessoal' as const, categoria: 'Colaboradores', descricao: 'Salário', periodicidade: 'mensal' as const, valor: 1000, nPessoas: 1, inicio: '2026-07-05', fim: null, sujeitoSS: true, taxaSS: 0.11875, taxaSSFim: '2031-06-30' };
+    expect(resumoFixas([l], 2031, 0.2375).meses.slice(5, 7)).toEqual([1118.75, 1237.5]);
+    expect(mesesAte('2026-12-17', '2031-06-30')).toBe(54);
+  });
   it('duodécimos: comprado em março, vida de 1 ano, conta 10 meses no ano', () => {
     expect(amortizacaoDoAno(1200, 1, '2026-03-13', 2026)).toBe(1000);
     expect(amortizacaoDoAno(1200, 1, '2026-03-13', 2027)).toBe(200);

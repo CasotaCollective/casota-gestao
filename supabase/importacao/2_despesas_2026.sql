@@ -1118,6 +1118,12 @@ select d.id, d.data, d.fornecedor, d.descricao, d.total, d.regime, d.liquido, d.
 from imp_desp d;
 -- despesas «por rever» no Excel (ex.: sem fatura nem pagamento): ficam registadas mas fora das contas
 update despesa set por_rever = true where (id like 'MIG-%' or id like 'DESP%') and observacoes like '%tipo no ficheiro de 2026: Por rever%';
+-- categorias com outra grafia (ex.: «alugueres») passam à forma da lista
+update despesa d set categoria = c.nome from categoria_despesa c where lower(d.categoria) = lower(c.nome) and d.categoria <> c.nome and (d.id like 'MIG-%' or d.id like 'DESP%');
+-- permutas decididas pelos sócios: despesa paga em trabalho para outro projeto (custo na origem, receita no destino, fora do exercício)
+update despesa set por_rever = false, compensa_projeto_id = 'PROJ-LEGACY-2026-0069',
+  observacoes = 'Permuta: a Jenna não recebeu o cachet e usou-o para produzir connosco o videoclipe (YASMINNA - VIDEOCLIPE), a que juntou 1200 €.'
+where id = 'MIG-0717' and exists (select 1 from projeto where id = 'PROJ-LEGACY-2026-0069');
 
 select 'despesas' as o_que, count(*)::text as quantos from despesa where id like 'MIG-%' or id like 'DESP%'
 union all select 'total c/ IVA', to_char(sum(total), 'FM9999999D00') from despesa where id like 'MIG-%' or id like 'DESP%'

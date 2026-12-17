@@ -7,7 +7,7 @@ export interface Orcado {
   custoInterno: number | null; custosExternos: number | null; custoPrevisto: number | null; margem: number | null;
   versoes: { id: string; orcamentoId: string }[];
 }
-export interface NumerosProjeto { projeto_id: string; horas: number; custo_horas: number; horas_oferecidas: number; despesas: number; faturado: number; recebido: number; primeira: string | null; ultima: string | null }
+export interface NumerosProjeto { projeto_id: string; horas: number; custo_horas: number; horas_oferecidas: number; despesas: number; faturado: number; recebido: number; em_especie: number; primeira: string | null; ultima: string | null }
 
 const LINHAS = 'fase, tipo, equipa, quantidade, preco_aplicado, custo_ext_unit, horas_pessoa, incluir, servico, ordem, servico_id, papel, categoria, unidade, preco_tabela';
 
@@ -42,14 +42,15 @@ export async function numeros(sb: SupabaseClient, projetoId?: string): Promise<M
   const out = new Map<string, NumerosProjeto>();
   for (const r of (data ?? []) as Record<string, unknown>[]) {
     out.set(String(r.projeto_id), { projeto_id: String(r.projeto_id), horas: num(r.horas), custo_horas: num(r.custo_horas), horas_oferecidas: num(r.horas_oferecidas),
-      despesas: num(r.despesas), faturado: num(r.faturado), recebido: num(r.recebido), primeira: (r.primeira as string) ?? null, ultima: (r.ultima as string) ?? null });
+      despesas: num(r.despesas), faturado: num(r.faturado), recebido: num(r.recebido), em_especie: num(r.em_especie), primeira: (r.primeira as string) ?? null, ultima: (r.ultima as string) ?? null });
   }
   return out;
 }
 
-/** Resultado do projeto: o que entra (adjudicado ou, sem orçamento, o faturado) menos despesas e custo das horas. */
+/** Resultado do projeto: o que entra (adjudicado ou, sem orçamento, o faturado, mais o recebido em espécie por permuta)
+ *  menos despesas e custo das horas. */
 export function resultado(o: Orcado | undefined, n: NumerosProjeto | undefined) {
-  const receita = o?.venda ?? n?.faturado ?? 0;
+  const receita = (o?.venda ?? n?.faturado ?? 0) + (n?.em_especie ?? 0);
   const custos = (n?.despesas ?? 0) + (n?.custo_horas ?? 0);
   return { receita, custos, resultado: receita - custos, margem: receita ? (receita - custos) / receita : null, porFaturar: Math.max((o?.venda ?? 0) - (n?.faturado ?? 0), 0) };
 }

@@ -77,7 +77,7 @@ export default async function Projetos({ searchParams }: { searchParams: SP }) {
           </tbody>
           {linhas.length > 1 && <tfoot><tr style={{ fontWeight: 700 }}><td>Total</td><td className="r n">{eur(tot.venda)}</td><td className="r n">{eur(tot.fat)}</td><td className="r n">{h(tot.horas)}</td><td className="r n">{eur(tot.ch)}</td><td className="r n">{eur(tot.desp)}</td><td className="r n">{eur(tot.res)}</td></tr></tfoot>}
         </table>
-        <p className="small muted" style={{ marginBottom: 0 }}>Resultado = adjudicado (ou, sem orçamento, o faturado) − despesas do projeto − custo das horas. Não inclui despesas fixas nem amortizações (essas estão no <Link href="/exercicio">Exercício</Link>).</p>
+        <p className="small muted" style={{ marginBottom: 0 }}>Resultado = adjudicado (ou, sem orçamento, o faturado) − despesas do projeto − custo das horas. Não inclui despesas fixas nem amortizações. É uma análise por projeto: o custo das horas é o tempo da equipa a um custo/hora de referência, e o custo real do pessoal já está nas despesas fixas. Por isso os resultados negativos daqui não descontam no resultado do <Link href="/exercicio">Exercício</Link>.</p>
       </div>
     </>
   );

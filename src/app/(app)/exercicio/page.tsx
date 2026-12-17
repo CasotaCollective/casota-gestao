@@ -104,11 +104,35 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
               </tbody></table>
             </details>
           </section>
+          {r.permutas.n > 0 && (
+            <section className="card small"><b>Permutas:</b> {r.permutas.lista.map((d) => d.descricao).join('; ')} ({eur(r.permutas.valor)}). Foram pagas em trabalho e não em dinheiro: contam como custo de um projeto e receita de outro, mas não mudam o resultado do exercício.</section>
+          )}
           {r.adiantamentos.n > 0 && (
             <section className="card small"><b>Adiantamentos por reembolsar:</b> {r.adiantamentos.n} ({eur(r.adiantamentos.valor)}). Já contam como custo. <Link href={`/despesas?ano=${ano}&tipo=adiantamento`}>Ver</Link></section>
           )}
         </div>
       </div>
+
+      <section className="card tabela" style={{ marginTop: 16 }}>
+        <h2>Despesas por categoria</h2>
+        <p className="small muted" style={{ marginTop: 0 }}>Despesas correntes {periodoTxt} (gerais, de projetos e pagas pelos sócios), sem investimentos. Carrega numa linha para ver as despesas.</p>
+        <table>
+          <thead><tr><th>Categoria</th><th className="r">Despesas</th><th className="r">Valor</th><th className="r">%</th></tr></thead>
+          <tbody>
+            {r.porCategoria.map((c) => {
+              const totCat = r.porCategoria.reduce((a, x) => a + x.total, 0);
+              return (
+                <Fragment key={c.nome}>
+                  <tr><td><Link href={`/despesas?ano=${ano}&categoria=${encodeURIComponent(c.nome)}`}><b>{c.nome}</b></Link></td><td className="r n small muted">{c.n}</td><td className="r n"><b>{eur(c.total)}</b></td><td className="r n small muted">{totCat ? pct(c.total / totCat) : ''}</td></tr>
+                  {c.subs.length > 1 || (c.subs[0] && c.subs[0].nome !== '—') ? c.subs.map((x) => (
+                    <tr key={x.nome} className="small"><td style={{ paddingLeft: 22 }}>{x.nome === '—' ? <span className="muted">sem subcategoria</span> : <Link href={`/despesas?ano=${ano}&categoria=${encodeURIComponent(c.nome)}&sub=${encodeURIComponent(x.nome)}`}>{x.nome}</Link>}</td><td className="r n muted">{x.n}</td><td className="r n">{eur(x.total)}</td><td /></tr>
+                  )) : null}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
 
       <section className="card tabela" style={{ marginTop: 16 }}>
         <h2>Outros proveitos {ano}</h2>

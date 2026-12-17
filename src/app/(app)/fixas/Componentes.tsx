@@ -34,6 +34,7 @@ export function FormFixa({ inicial, id, hoje, onFim }: { inicial?: Partial<Dados
         <div className="campo"><span className="rot">A quem se aplica</span><input value={d.pessoas} onChange={(e) => m({ pessoas: e.target.value })} placeholder="ex.: Manel, Miguel, Pedro, Rui, Telmo" /></div>
         <label className="escolha" style={{ alignSelf: 'end' }}><input type="checkbox" checked={d.sujeitoSS} onChange={(e) => m({ sujeitoSS: e.target.checked })} /> <span>Sujeito a Segurança Social patronal</span></label>
         {d.sujeitoSS && <div className="campo"><span className="rot">Taxa própria % (vazio = geral)</span><input inputMode="decimal" value={d.taxaSS} onChange={(e) => m({ taxaSS: e.target.value })} placeholder="ex.: 11,875" /></div>}
+        {d.sujeitoSS && d.taxaSS.trim() && <div className="campo"><span className="rot">Taxa própria até (depois volta à geral)</span><EscolherData valor={d.taxaSSFim ?? ''} onChange={(x) => m({ taxaSSFim: x })} /></div>}
       </div>}
       <div className="campo"><span className="rot">Observações</span><input value={d.observacoes} onChange={(e) => m({ observacoes: e.target.value })} /></div>
       {erro && <span className="erro small">{erro}</span>}

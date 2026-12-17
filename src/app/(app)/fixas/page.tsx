@@ -3,10 +3,11 @@ import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa } from '@/lib/datas';
 import { eur, num } from '@/lib/formato';
 import { parametros } from '@/lib/regras';
-import { porMes, resumoFixas, type LinhaFixa, type Periodicidade } from '@/domain/fixas';
+import { porMes, resumoFixas, mesesAte, type LinhaFixa, type Periodicidade } from '@/domain/fixas';
 import { AcoesFixa, NovaFixa } from './Componentes';
 import { CATEGORIAS_FIXAS as CATEGORIAS } from '@/lib/categoriasFixas';
 
+const tempo = (m: number) => { const a = Math.floor(m / 12), r = m % 12; return [a ? `${a} ${a === 1 ? 'ano' : 'anos'}` : '', r ? `${r} ${r === 1 ? 'mês' : 'meses'}` : ''].filter(Boolean).join(' e '); };
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const PER: Record<string, string> = { mensal: 'mensal', trimestral: 'trimestral', semestral: 'semestral', anual: 'anual', unico: 'único' };
 const dt = (s: string | null) => (s ? s.split('-').reverse().join('/') : '');
@@ -28,7 +29,7 @@ export default async function Fixas({ searchParams }: { searchParams: Promise<{ 
     const reais: Record<number, number> = {};
     for (const v of valores ?? []) if (v.fixa_id === l.id) reais[Number(String(v.mes).slice(5, 7))] = num(v.valor);
     const lf: LinhaFixa & { reais: Record<number, number> } = { id: l.id, grupo: l.grupo, categoria: l.categoria, descricao: l.descricao, periodicidade: l.periodicidade as Periodicidade,
-      valor: num(l.valor), nPessoas: num(l.n_pessoas), inicio: l.inicio, fim: l.fim, sujeitoSS: l.sujeito_ss, taxaSS: l.taxa_ss === null ? null : num(l.taxa_ss), reais };
+      valor: num(l.valor), nPessoas: num(l.n_pessoas), inicio: l.inicio, fim: l.fim, sujeitoSS: l.sujeito_ss, taxaSS: l.taxa_ss === null ? null : num(l.taxa_ss), taxaSSFim: l.taxa_ss_fim ?? null, reais };
     const meses = porMes(lf, ano, reais);
     return { db: l, lf, meses, total: meses.reduce((a, x) => a + x, 0) };
   });
@@ -37,6 +38,8 @@ export default async function Fixas({ searchParams }: { searchParams: Promise<{ 
   const pos = (x: string) => { const i = ordem.indexOf(x); return i < 0 ? 99 : i; };
   const cats = [...r.categorias].sort((a, b) => pos(a.nome) - pos(b.nome));
   const ver = sp.ver === 'todas' ? 'todas' : 'ano';
+  // reduções de Segurança Social a acabar nos próximos 6 meses (ou já acabadas há pouco), para não esquecer
+  const reducoes = (linhasDb ?? []).filter((l) => l.taxa_ss !== null && l.taxa_ss_fim && (!l.fim || l.fim >= hoje) && mesesAte(hoje, l.taxa_ss_fim) <= 6 && mesesAte(hoje, l.taxa_ss_fim) >= -2);
   const visiveis = linhas.filter((x) => ver === 'todas' || x.total > 0 || (x.db.inicio <= `${ano}-12-31` && (!x.db.fim || x.db.fim >= `${ano}-01-01`)));
 
   return (
@@ -48,6 +51,9 @@ export default async function Fixas({ searchParams }: { searchParams: Promise<{ 
           <NovaFixa hoje={hoje} />
         </div>
       </div>
+      {reducoes.map((l) => (
+        <div key={l.id} className="aviso warn small"><span><b>{l.descricao}{l.pessoas ? ` · ${l.pessoas}` : ''}:</b> a taxa de Segurança Social de {String(Math.round(num(l.taxa_ss) * 100000) / 1000).replace('.', ',')}% {l.taxa_ss_fim! < hoje ? 'acabou' : 'acaba'} a {dt(l.taxa_ss_fim!)}. A partir daí aplica-se a taxa geral (as contas já o fazem); confirmem com a contabilidade.</span></div>
+      ))}
       <div className="card tabela" style={{ marginBottom: 16 }}>
         <table className="fixas-res">
           <thead><tr><th>Categoria</th>{MESES.map((m) => <th key={m} className="r">{m}</th>)}<th className="r">Total</th></tr></thead>
@@ -75,12 +81,14 @@ export default async function Fixas({ searchParams }: { searchParams: Promise<{ 
                       {l.observacoes && <div className="small muted">{l.observacoes}</div>}</td>
                     <td className="small">{PER[l.periodicidade]}{l.periodicidade === 'unico' ? ` · ${dt(l.inicio)}` : <> · desde {dt(l.inicio)}{l.fim ? ` até ${dt(l.fim)}` : ''}</>}
                       {terminada && <div><span className="tag">terminada</span></div>}</td>
-                    <td className="r n small">{eur(num(l.valor))}{num(l.n_pessoas) !== 1 ? ` × ${String(num(l.n_pessoas)).replace('.', ',')}` : ''}{l.sujeito_ss && <div className="muted">+ SS{l.taxa_ss !== null ? ` ${String(Math.round(num(l.taxa_ss) * 100000) / 1000).replace('.', ',')}%` : ''}</div>}</td>
+                    <td className="r n small">{eur(num(l.valor))}{num(l.n_pessoas) !== 1 ? ` × ${String(num(l.n_pessoas)).replace('.', ',')}` : ''}{l.sujeito_ss && <div className="muted">+ SS{l.taxa_ss !== null ? ` ${String(Math.round(num(l.taxa_ss) * 100000) / 1000).replace('.', ',')}%` : ''}</div>}
+                      {l.sujeito_ss && l.taxa_ss !== null && l.taxa_ss_fim && !terminada && (() => { const f = mesesAte(hoje, l.taxa_ss_fim); return (
+                        <div className={f <= 6 ? 'alerta' : 'muted'} title="Depois desta data aplica-se a taxa geral">até {dt(l.taxa_ss_fim)}<br />{f < 0 ? 'já acabou' : f === 0 ? 'acaba este mês' : `faltam ${tempo(f)}`}</div>); })()}</td>
                     <td className="r n"><b>{eur(total)}</b></td>
                     <td style={{ minWidth: 260 }}><AcoesFixa id={l.id} ano={ano} hoje={hoje} mensal={l.periodicidade === 'mensal'} previstos={porMes({ ...linhas.find((x) => x.db.id === l.id)!.lf }, ano)}
                       reais={Array.from({ length: 12 }, (_, i) => { const v = (valores ?? []).find((x) => x.fixa_id === l.id && Number(String(x.mes).slice(5, 7)) === i + 1); return v ? num(v.valor) : null; })}
                       dados={{ grupo: l.grupo, categoria: l.categoria, descricao: l.descricao, pessoas: l.pessoas ?? '', nPessoas: num(l.n_pessoas), periodicidade: l.periodicidade, valor: num(l.valor),
-                        inicio: l.inicio, fim: l.fim ?? '', sujeitoSS: l.sujeito_ss, taxaSS: l.taxa_ss === null ? '' : String(Math.round(num(l.taxa_ss) * 100000) / 1000).replace('.', ','), observacoes: l.observacoes ?? '' }} />
+                        inicio: l.inicio, fim: l.fim ?? '', sujeitoSS: l.sujeito_ss, taxaSS: l.taxa_ss === null ? '' : String(Math.round(num(l.taxa_ss) * 100000) / 1000).replace('.', ','), taxaSSFim: l.taxa_ss_fim ?? '', observacoes: l.observacoes ?? '' }} />
                       <span className="muted small" title="Meses em que conta">{meses.map((x, i) => (x ? MESES[i] : null)).filter(Boolean).join(' ')}</span></td>
                   </tr>
                 );
