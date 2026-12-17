@@ -15,7 +15,8 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
         <Link href="/" className="marca">Casota <span>· Gestão</span></Link>
         {pessoa && <Nav pendentes={pendentes} socio={eSocio(pessoa)} producao={['socio', 'colaboradora', 'producao'].includes(pessoa.perfil)} />}
         <div className="quem" style={{ marginLeft: 'auto' }}>
-          <span>{pessoa?.nome ?? user.email}</span>
+          <Link href="/guia" title="Guia da app" className="btn sm">Guia</Link>
+          <span className="quem-nome">{pessoa?.nome ?? user.email}</span>
           <form action="/sair" method="post"><button className="btn sm">Sair</button></form>
         </div>
       </div></header>

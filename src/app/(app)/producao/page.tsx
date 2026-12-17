@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { sessao } from '@/lib/sessao';
 import { hojeLisboa, curta, somarDias } from '@/lib/datas';
+import { Cronograma } from '@/components/Cronograma';
+import { corDe } from '@/lib/producao';
 
 export default async function Producao({ searchParams }: { searchParams: Promise<{ todos?: string }> }) {
   const sp = await searchParams;
@@ -9,7 +11,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
   const hoje = hojeLisboa();
   const [{ data: projs }, { data: marcos }, { data: tarefas }, { data: callsheets }] = await Promise.all([
     sb.from('projeto').select('id, nome, estado, exercicio_origem').order('nome'),
-    sb.from('marco').select('id, projeto_id, nome, tipo, inicio, fim, local, feito').gte('inicio', somarDias(hoje, -1)).lte('inicio', somarDias(hoje, 60)).order('inicio'),
+    sb.from('marco').select('id, projeto_id, nome, tipo, inicio, fim, local, feito, cor').gte('inicio', somarDias(hoje, -1)).lte('inicio', somarDias(hoje, 90)).order('inicio'),
     sb.from('tarefa').select('id, projeto_id, titulo, prazo, feita, responsavel').eq('feita', false),
     sb.from('callsheet').select('id, projeto_id, data, titulo').gte('data', hoje).order('data'),
   ]);
@@ -27,9 +29,13 @@ export default async function Producao({ searchParams }: { searchParams: Promise
           <Link className={`chip ${sp.todos ? 'on' : ''}`} href="/producao?todos=1">Todos os projetos</Link>
         </div>
       </div>
+      <section className="card" style={{ marginBottom: 16 }}>
+        <h2>Cronograma dos próximos 3 meses</h2>
+        <Cronograma hoje={hoje} vazio="Sem datas marcadas nos projetos." itens={(marcos ?? []).map((m) => ({ id: m.id, nome: nome.get(m.projeto_id) ?? m.projeto_id, sub: m.nome, inicio: String(m.inicio).slice(0, 10), fim: m.fim ? String(m.fim).slice(0, 10) : null, cor: corDe(m.cor, m.tipo), feito: m.feito, href: `/producao/${encodeURIComponent(m.projeto_id)}?sec=calendario` }))} />
+      </section>
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <section className="card">
-          <h2>Próximos 60 dias</h2>
+          <h2>Próximos 90 dias</h2>
           {(marcos ?? []).length === 0 && (callsheets ?? []).length === 0 && <p className="muted small" style={{ margin: 0 }}>Sem datas marcadas. Marcam-se no Calendário de cada projeto.</p>}
           <table className="small"><tbody>
             {[...(marcos ?? []).map((m) => ({ d: String(m.inicio).slice(0, 10), fim: m.fim ? String(m.fim).slice(0, 10) : null, t: m.nome, tipo: m.tipo, p: m.projeto_id, local: m.local, sec: 'calendario' })),

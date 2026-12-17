@@ -61,6 +61,7 @@ function CampoEdit({ c, v, set, fotos, pasta }: { c: Campo; v: unknown; set: (x:
       </div>
     );
   }
+  if (c.tipo === 'hora') return <input type="time" value={txt(v).slice(0, 5)} onChange={(e) => set(e.target.value)} />;
   return <input type={c.tipo === 'url' ? 'url' : 'text'} inputMode={c.tipo === 'num' ? 'decimal' : undefined} value={txt(v)} onChange={(e) => set(e.target.value)} placeholder={c.dica} />;
 }
 

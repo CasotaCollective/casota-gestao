@@ -97,3 +97,16 @@ main,.card,.grid>*{min-width:0}
   h1{font-size:22px}
 }
 input[type=checkbox],input[type=radio]{width:auto;flex:none}
+/* cronograma */
+.crono{display:grid;grid-template-columns:minmax(120px,220px) 1fr;font-size:13px;overflow-x:auto}
+.crono-l{padding:5px 8px 5px 0;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.crono-t{position:relative;border-bottom:1px solid var(--line);min-height:30px;min-width:420px}
+.crono-cab{min-height:22px;color:var(--mute);font-size:11px}
+.crono-cab span{position:absolute;top:3px;transform:translateX(2px);white-space:nowrap}
+.crono-sem{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.crono-hoje{position:absolute;top:0;bottom:0;width:2px;background:var(--bad);opacity:.6}
+.crono-barra{position:absolute;top:8px;height:14px;border-radius:4px}
+.crono-ponto{position:absolute;top:8px;width:14px;height:14px;border-radius:50%;transform:translateX(-7px)}
+
+.guia ol,.guia ul{padding-left:20px;margin:6px 0}.guia li{margin:3px 0}.guia td:first-child{white-space:nowrap;padding-right:14px;vertical-align:top}
+@media (max-width:860px){.quem-nome{display:none}}

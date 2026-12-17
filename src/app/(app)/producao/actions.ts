@@ -4,7 +4,7 @@ import { sessao } from '@/lib/sessao';
 
 // Campos que cada tabela de produção aceita (o resto é ignorado)
 const CAMPOS: Record<string, string[]> = {
-  marco: ['projeto_id', 'nome', 'tipo', 'inicio', 'fim', 'dia_inteiro', 'local', 'notas', 'feito'],
+  marco: ['projeto_id', 'nome', 'tipo', 'inicio', 'fim', 'dia_inteiro', 'local', 'notas', 'feito', 'hora_inicio', 'hora_fim', 'cor', 'pessoas', 'convidados', 'links'],
   tarefa: ['projeto_id', 'seccao', 'titulo', 'feita', 'responsavel', 'prazo', 'notas', 'ordem'],
   projeto_equipa: ['projeto_id', 'pessoa_id', 'nome', 'funcao', 'telefone', 'email', 'ordem'],
   local_producao: ['projeto_id', 'nome', 'tipo', 'regiao', 'morada', 'mapa_url', 'farmacia_url', 'hospital_url', 'contacto', 'notas', 'fotos', 'ordem'],
@@ -12,8 +12,8 @@ const CAMPOS: Record<string, string[]> = {
   shot: ['projeto_id', 'cena', 'numero', 'int_ext', 'local', 'altura_dia', 'tipo_plano', 'angulo', 'movimento', 'audio', 'personagens', 'descricao', 'notas', 'referencia', 'filmado', 'ordem'],
   callsheet: ['projeto_id', 'data', 'titulo', 'objetivo', 'cenas', 'local_ids', 'horario_rodagem', 'wrap', 'scripts_url', 'notas'],
   callsheet_linha: ['callsheet_id', 'horas', 'tarefa', 'equipa', 'ordem'],
-  casting_papel: ['projeto_id', 'nome', 'perfil', 'dias', 'cachet_previsto', 'ordem'],
-  casting_candidato: ['papel_id', 'nome', 'idade', 'altura_cm', 'cidade', 'telefone', 'email', 'instagram', 'agencia', 'selftape_url', 'disponibilidade', 'cachet', 'estado', 'avaliacao', 'notas', 'fotos', 'autorizacao_imagem'],
+  casting_papel: ['projeto_id', 'nome', 'perfil', 'dias', 'cachet_previsto', 'ordem', 'referencias', 'video_url'],
+  casting_candidato: ['papel_id', 'nome', 'idade', 'altura_cm', 'cidade', 'telefone', 'email', 'instagram', 'agencia', 'selftape_url', 'disponibilidade', 'cachet', 'estado', 'avaliacao', 'notas', 'fotos', 'autorizacao_imagem', 'video_url'],
 };
 const NUMEROS = new Set(['numero', 'ordem', 'idade', 'altura_cm', 'avaliacao', 'cachet', 'cachet_previsto', 'callsheet_id', 'papel_id']);
 
@@ -30,6 +30,7 @@ const limpar = (tabela: string, dados: Record<string, unknown>) => {
     if (v != null && NUMEROS.has(k)) { const n = Number(String(v).replace(/\s/g, '').replace(',', '.')); v = Number.isFinite(n) ? n : null; }
     if (k === 'responsavel' || k === 'pessoa_id') v = v || null;
     if (k === 'local_ids') v = Array.isArray(v) ? v.map(Number).filter(Number.isFinite) : [];
+    if (k === 'pessoas') v = Array.isArray(v) ? v.filter(Boolean) : [];
     out[k] = v;
   }
   return out;
@@ -81,4 +82,20 @@ export async function urlsFotos(caminhos: string[]): Promise<Record<string, stri
   if (!caminhos.length) return {};
   const { data } = await sb.storage.from('producao').createSignedUrls(caminhos, 3600);
   return Object.fromEntries((data ?? []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl]));
+}
+
+/** Copia uma call sheet (com os horários) para outro dia. */
+export async function duplicarCallsheet(id: number, data: string): Promise<{ erro?: string }> {
+  try {
+    const { sb } = await equipa();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return { erro: 'Escolhe o dia.' };
+    const { data: c, error: e1 } = await sb.from('callsheet').select('*').eq('id', id).single();
+    if (e1 || !c) return { erro: e1?.message ?? 'Call sheet não encontrada.' };
+    const { id: _id, criado_em: _c, ...resto } = c; void _id; void _c;
+    const { data: nova, error: e2 } = await sb.from('callsheet').insert({ ...resto, data }).select('id').single();
+    if (e2) return { erro: e2.message };
+    const { data: ls } = await sb.from('callsheet_linha').select('horas, tarefa, equipa, ordem').eq('callsheet_id', id);
+    if (ls?.length) { const { error } = await sb.from('callsheet_linha').insert(ls.map((l) => ({ ...l, callsheet_id: nova.id }))); if (error) return { erro: error.message }; }
+    revalidatePath('/producao', 'layout'); return {};
+  } catch (e) { return { erro: (e as Error).message }; }
 }

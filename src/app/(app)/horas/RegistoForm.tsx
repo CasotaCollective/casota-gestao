@@ -6,7 +6,7 @@ import { EscolherData } from '@/components/EscolherData';
 import { registarHoras, criarProjeto, criarAtividade } from './actions';
 
 const FASES = ['Pré-produção', 'Produção', 'Pós-produção'];
-const RAPIDAS = [0.5, 1, 2, 4, 7];
+const RAPIDAS = [0.25, 0.5, 1, 2, 4, 7];
 
 export function RegistoForm({ dataInicial, projetos, atividades, pessoaId, pessoaNome }: { dataInicial: string; projetos: OpcaoProjeto[]; atividades: OpcaoAtividade[]; pessoaId?: string; pessoaNome?: string }) {
   const [data, setData] = useState(dataInicial);

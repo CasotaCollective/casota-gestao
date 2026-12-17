@@ -135,7 +135,7 @@ export function ShotlistPDF({ d }: { d: DadosShotlist }) {
 }
 
 // ---------- casting ----------
-export type DadosCasting = { origem: string; projeto: string; data: string; papeis: { nome: string; perfil: string | null; dias: string | null; cachet: string | null; candidatos: { nome: string; estado: string; detalhes: string[]; notas: string | null; selftape: string | null; fotos: string[] }[] }[] };
+export type DadosCasting = { origem: string; projeto: string; data: string; papeis: { nome: string; perfil: string | null; dias: string | null; cachet: string | null; referencias: string[]; video: string | null; candidatos: { nome: string; estado: string; detalhes: string[]; notas: string | null; selftape: string | null; fotos: string[] }[] }[] };
 export function CastingPDF({ d }: { d: DadosCasting }) {
   return (
     <Document title={`Casting · ${d.projeto}`} author="Casota Collective" language="pt-PT">
@@ -145,6 +145,8 @@ export function CastingPDF({ d }: { d: DadosCasting }) {
           <View style={s.titulo}><Text style={[s.grande, tamanho(d.projeto)]}>CASTING_{d.projeto.toUpperCase()}</Text><Text style={{ fontSize: 11, flexShrink: 0 }}>{d.data}</Text></View>
           <Text style={[s.sec, { fontSize: 15 }]}>{p.nome.toUpperCase()}</Text>
           {p.perfil && <Text><Text style={s.b}>Perfil: </Text>{p.perfil}</Text>}
+          {p.video && <Link src={p.video} style={[s.lk, { marginTop: mm(1) }]}>Vídeo de referência</Link>}
+          {p.referencias.length > 0 && <View style={{ flexDirection: 'row', gap: mm(2), marginTop: mm(2) }}>{p.referencias.slice(0, 5).map((f, j) => <Image key={j} src={f} style={{ width: mm(34), height: mm(34), objectFit: 'cover' }} />)}</View>}
           {(p.dias || p.cachet) && <Text>{p.dias ? <><Text style={s.b}>Dias de rodagem: </Text>{p.dias}   </> : null}{p.cachet ? <><Text style={s.b}>Cachet previsto: </Text>{p.cachet}</> : null}</Text>}
           {p.candidatos.map((c, i) => (
             <View key={i} wrap={false} style={{ flexDirection: 'row', gap: mm(4), marginTop: mm(5), paddingTop: mm(4), borderTopWidth: 0.6, borderTopColor: AZUL }}>
@@ -165,6 +167,88 @@ export function CastingPDF({ d }: { d: DadosCasting }) {
           <Rodape origem={d.origem} />
         </Page>
       ))}
+    </Document>
+  );
+}
+
+// ---------- calendário (cronograma + datas + tarefas) ----------
+export type DadosCalendario = { origem: string; projeto: string; data: string; de: string; ate: string;
+  itens: { nome: string; sub: string; inicio: string; fim: string; cor: string; ponto: boolean }[];
+  datas: { quando: string; nome: string; detalhe: string }[]; tarefas: { fase: string; titulo: string; detalhe: string; feita: boolean }[] };
+export function CalendarioPDF({ d }: { d: DadosCalendario }) {
+  const t = (x: string) => Date.parse(`${x}T00:00:00Z`); const DIA = 86400000;
+  const de = t(d.de), ate = t(d.ate) + DIA, total = ate - de;
+  const sem: number[] = []; for (let x = de; x < ate; x += 7 * DIA) sem.push(x);
+  const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const W = mm(190);
+  return (
+    <Document title={`Calendário · ${d.projeto}`} author="Casota Collective" language="pt-PT">
+      <Page size="A4" orientation="landscape" style={s.page}>
+        <Logo origem={d.origem} h={10} />
+        <View style={s.titulo}><Text style={[s.grande, tamanho(d.projeto)]}>CRONOGRAMA_{d.projeto.toUpperCase()}</Text><Text style={{ fontSize: 11, flexShrink: 0 }}>{d.data}</Text></View>
+        <View style={{ flexDirection: 'row', marginTop: mm(5) }}>
+          <View style={{ width: mm(70) }} />
+          <View style={{ width: W, height: mm(5), position: 'relative' }}>{sem.map((x) => <Text key={x} style={{ position: 'absolute', left: ((x - de) / total) * W, fontSize: 7, color: '#666' }}>{new Date(x).getUTCDate()} {MES[new Date(x).getUTCMonth()]}</Text>)}</View>
+        </View>
+        {d.itens.map((i, k) => { const a = t(i.inicio), b = t(i.fim) + DIA; return (
+          <View key={k} style={{ flexDirection: 'row', borderBottomWidth: 0.4, borderBottomColor: '#ddd', minHeight: mm(7), alignItems: 'center' }} wrap={false}>
+            <View style={{ width: mm(70), paddingRight: mm(2) }}><Text style={{ fontSize: 8.5 }}>{i.nome}</Text>{i.sub ? <Text style={{ fontSize: 7, color: '#777' }}>{i.sub}</Text> : null}</View>
+            <View style={{ width: W, height: mm(7), position: 'relative' }}>
+              {sem.map((x) => <View key={x} style={{ position: 'absolute', left: ((x - de) / total) * W, top: 0, bottom: 0, width: 0.4, backgroundColor: '#e3e3e3' }} />)}
+              {i.ponto ? <View style={{ position: 'absolute', left: ((a + DIA / 2 - de) / total) * W - mm(1.5), top: mm(2), width: mm(3), height: mm(3), borderRadius: mm(1.5), backgroundColor: i.cor }} />
+                : <View style={{ position: 'absolute', left: ((a - de) / total) * W, width: Math.max(((b - a) / total) * W, mm(1.5)), top: mm(1.8), height: mm(3.4), borderRadius: 2, backgroundColor: i.cor }} />}
+            </View>
+          </View>); })}
+        <Rodape origem={d.origem} />
+      </Page>
+      <Page size="A4" style={s.page}>
+        <Logo origem={d.origem} />
+        <View style={s.titulo}><Text style={[s.grande, tamanho(d.projeto)]}>CALENDÁRIO_{d.projeto.toUpperCase()}</Text><Text style={{ fontSize: 11, flexShrink: 0 }}>{d.data}</Text></View>
+        <Text style={s.sec}>DATAS</Text>
+        <View style={s.tabela}>
+          <View style={{ flexDirection: 'row' }} fixed><View style={[s.td, s.th, { width: '25%' }]}><Text>QUANDO</Text></View><View style={[s.td, s.th, { width: '35%' }]}><Text>O QUÊ</Text></View><View style={[s.td, s.th, { width: '40%' }]}><Text>DETALHES</Text></View></View>
+          {d.datas.map((x, i) => <View key={i} style={{ flexDirection: 'row' }} wrap={false}><Celula w="25%">{x.quando}</Celula><Celula w="35%">{x.nome}</Celula><Celula w="40%" style={{ textAlign: 'left', fontSize: 8 }}>{x.detalhe}</Celula></View>)}
+        </View>
+        {d.tarefas.length > 0 && <>
+          <Text style={s.sec}>TAREFAS E ENTREGAS</Text>
+          <View style={s.tabela}>
+            <View style={{ flexDirection: 'row' }} fixed><View style={[s.td, s.th, { width: '22%' }]}><Text>FASE</Text></View><View style={[s.td, s.th, { width: '48%' }]}><Text>TAREFA</Text></View><View style={[s.td, s.th, { width: '30%' }]}><Text>RESPONSÁVEL · PRAZO</Text></View></View>
+            {d.tarefas.map((x, i) => <View key={i} style={{ flexDirection: 'row' }} wrap={false}><Celula w="22%">{x.fase}</Celula><Celula w="48%" style={{ textAlign: 'left', color: x.feita ? '#999' : '#111', textDecoration: x.feita ? 'line-through' : 'none' }}>{x.titulo}</Celula><Celula w="30%" style={{ fontSize: 8 }}>{x.detalhe}</Celula></View>)}
+          </View>
+        </>}
+        <Rodape origem={d.origem} />
+      </Page>
+    </Document>
+  );
+}
+
+// ---------- equipa e locais ----------
+export type DadosContactos = { origem: string; projeto: string; data: string; equipa: { nome: string; funcao: string | null; telefone: string | null; email: string | null }[];
+  locais: { nome: string; tipo: string; morada: string | null; contacto: string | null; notas: string | null; mapa: string; farmacia: string; hospital: string }[] };
+export function ContactosPDF({ d }: { d: DadosContactos }) {
+  return (
+    <Document title={`Equipa e locais · ${d.projeto}`} author="Casota Collective" language="pt-PT">
+      <Page size="A4" style={s.page}>
+        <Logo origem={d.origem} />
+        <View style={s.titulo}><Text style={[s.grande, tamanho(d.projeto)]}>EQUIPA_{d.projeto.toUpperCase()}</Text><Text style={{ fontSize: 11, flexShrink: 0 }}>{d.data}</Text></View>
+        <Text style={s.sec}>CREW</Text>
+        <View style={s.tabela}>
+          <View style={{ flexDirection: 'row' }} fixed>{[['Nome', '26%'], ['Função', '26%'], ['Telefone', '20%'], ['Email', '28%']].map(([t, w]) => <View key={t} style={[s.td, s.th, { width: w }]}><Text>{t}</Text></View>)}</View>
+          {d.equipa.map((p, i) => <View key={i} style={{ flexDirection: 'row' }} wrap={false}><Celula w="26%">{p.nome}</Celula><Celula w="26%">{p.funcao ?? ''}</Celula><Celula w="20%">{p.telefone ? <Link src={`tel:${p.telefone.replace(/\s/g, '')}`} style={{ color: '#111' }}>{p.telefone}</Link> : ''}</Celula><Celula w="28%" style={{ fontSize: 8 }}>{p.email ? <Link src={`mailto:${p.email}`} style={{ color: '#111' }}>{p.email}</Link> : ''}</Celula></View>)}
+        </View>
+        {d.locais.length > 0 && <>
+          <Text style={s.sec}>LOCAIS</Text>
+          {d.locais.map((l, i) => (
+            <View key={i} wrap={false} style={{ borderBottomWidth: 0.5, borderBottomColor: '#bbb', paddingVertical: mm(2.5) }}>
+              <Text><Text style={s.b}>{l.nome}</Text><Text style={{ color: '#666' }}>  {l.tipo}</Text></Text>
+              {l.morada && <Text>{l.morada}</Text>}{l.contacto && <Text>Contacto: {l.contacto}</Text>}
+              <View style={{ flexDirection: 'row', gap: mm(6), marginTop: mm(1) }}><Link src={l.mapa} style={{ color: AZUL }}>Mapa</Link><Link src={l.farmacia} style={{ color: AZUL }}>Farmácia mais próxima</Link><Link src={l.hospital} style={{ color: AZUL }}>Hospital mais próximo</Link></View>
+              {l.notas && <Text style={{ color: '#444', marginTop: mm(1) }}>{l.notas}</Text>}
+            </View>
+          ))}
+        </>}
+        <Rodape origem={d.origem} />
+      </Page>
     </Document>
   );
 }
