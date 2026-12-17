@@ -60,3 +60,36 @@ export async function novaCategoria(nome: string): Promise<{ erro?: string }> {
     return ok(error);
   } catch (e) { return { erro: (e as Error).message }; }
 }
+
+const ESTADOS_PROJ = ['sem_orcamento', 'em_orcamento', 'adjudicado', 'em_producao', 'concluido', 'cancelado'];
+const limpa = (m: string) => m.replace(/^.*?ERROR:\s*/i, '');
+
+export async function mudarEstadoProjeto(id: string, estado: string): Promise<{ erro?: string }> {
+  try {
+    const { sb } = await socio();
+    if (!ESTADOS_PROJ.includes(estado)) return { erro: 'Estado inválido.' };
+    const { error } = await sb.from('projeto').update({ estado }).eq('id', id);
+    return ok(error);
+  } catch (e) { return { erro: (e as Error).message }; }
+}
+
+export async function renomearProjetoConfig(id: string, nome: string): Promise<{ erro?: string }> {
+  try { const { sb } = await socio(); const { error } = await sb.rpc('renomear_projeto', { p_id: id, p_nome: nome }); return error ? { erro: limpa(error.message) } : ok(null); }
+  catch (e) { return { erro: (e as Error).message }; }
+}
+
+export async function novoProjetoConfig(nome: string, forcar: boolean): Promise<{ erro?: string; id?: string; parecidos?: { id: string; nome: string }[] }> {
+  try {
+    const { sb } = await socio();
+    const { data, error } = await sb.rpc('criar_projeto', { p_nome: nome, p_forcar: forcar });
+    if (error) return { erro: limpa(error.message) };
+    const r = data as { id?: string; parecidos?: { id: string; nome: string }[] };
+    if (r.id) revalidatePath('/', 'layout');
+    return r;
+  } catch (e) { return { erro: (e as Error).message }; }
+}
+
+export async function novaAtividadeConfig(nome: string): Promise<{ erro?: string }> {
+  try { const { sb } = await socio(); const { error } = await sb.rpc('criar_atividade', { p_nome: nome }); return error ? { erro: limpa(error.message) } : ok(null); }
+  catch (e) { return { erro: (e as Error).message }; }
+}

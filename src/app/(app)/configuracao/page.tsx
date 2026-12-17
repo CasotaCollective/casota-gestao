@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa } from '@/lib/datas';
 import { parametros } from '@/lib/regras';
+import { Projetos, NovaAtividade } from './Projetos';
 import { Parametros, TextoParametro, CustoHora, NomeSocios, Pessoa, Categoria, NovaCategoria } from './Formularios';
 
 const fmt = (x: unknown, pct = false) => (x === undefined || x === null ? '' : String(pct ? Math.round(Number(x) * 10000) / 100 : x).replace('.', ','));
@@ -12,13 +13,15 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
   if (!eSocio(pessoa)) return <div className="card"><p className="muted">A configuração só está disponível para os sócios.</p></div>;
   const hoje = hojeLisboa();
   const ano = Number(sp.ano) || Math.max(2027, Number(hoje.slice(0, 4)));
-  const [p, { data: custos }, { data: pessoas }, { data: nomes }, { data: cats }, glob] = await Promise.all([
+  const [p, { data: custos }, { data: pessoas }, { data: nomes }, { data: cats }, glob, { data: projs }, { data: ativs }] = await Promise.all([
     parametros(sb, ano),
     sb.from('custo_hora').select('pessoa_id, valor, inicio, fim').order('inicio'),
     sb.from('pessoa').select('id, nome, email, perfil, ativo').order('nome'),
     sb.from('pagamentos_socios_nome').select('exercicio, nome').order('exercicio'),
     sb.from('categoria_despesa').select('nome, ativa').order('ordem').order('nome'),
     parametros(sb, 0),
+    sb.from('projeto').select('id, nome, estado, exercicio_origem').order('exercicio_origem', { ascending: false }).order('nome'),
+    sb.from('atividade_interna').select('id, nome, ausencia').order('nome'),
   ]);
   const custoAtual = (pid: string | null) => {
     const c = (custos ?? []).filter((x) => (pid ? x.pessoa_id === pid : !x.pessoa_id) && x.inicio <= hoje && (!x.fim || x.fim >= hoje)).at(-1)
@@ -61,6 +64,14 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
           <div style={{ marginTop: 14 }}><div className="small muted" style={{ marginBottom: 6 }}>Categorias de despesa (clicar para esconder ou mostrar na lista ao lançar)</div>
             <div className="chips">{(cats ?? []).map((c) => <Categoria key={c.nome} nome={c.nome} ativa={c.ativa} />)}</div>
             <NovaCategoria /></div>
+        </section>
+        <section className="card">
+          <h2>Horas · projetos e categorias internas</h2>
+          <p className="small muted" style={{ marginTop: 0 }}>Os projetos que aparecem para escolher ao registar horas (e nas despesas e orçamentos). Ao passar um projeto a <strong>Concluído</strong> ou <strong>Cancelado</strong>, deixa de aparecer na lista das horas; as horas já registadas ficam. O ID não muda quando se muda o nome.</p>
+          <Projetos projetos={(projs ?? []) as { id: string; nome: string; estado: string; exercicio_origem: number }[]} />
+          <div style={{ marginTop: 18 }}><div className="small muted" style={{ marginBottom: 6 }}>Categorias internas (horas que não são de um projeto)</div>
+            <div className="chips">{(ativs ?? []).map((a) => <span key={a.id} className="chip">{a.nome}{a.ausencia ? ' · ausência' : ''}</span>)}</div>
+            <NovaAtividade /></div>
         </section>
         <section className="card tabela">
           <h2>Pessoas e perfis</h2>
