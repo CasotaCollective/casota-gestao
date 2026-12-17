@@ -42,14 +42,19 @@ export default async function Ativos({ searchParams }: { searchParams: Promise<{
   const provisorios = lista.filter((x) => x.a.provisorio && x.emUso).length;
   const vendidos = lista.filter((x) => x.a.abate_data?.startsWith(String(ano)));
 
-  // comparação com a contabilidade: o valor mais recente de cada indicador
-  const contab: Record<string, { v: number; doc: string }> = {};
-  for (const d of docs ?? []) for (const [k, v] of Object.entries((d.valores ?? {}) as Record<string, number>)) if (!(k in contab)) contab[k] = { v: Number(v), doc: `${CAMPOS_DOC[d.tipo]?.nome ?? d.tipo}${d.data_documento ? ` de ${dt(d.data_documento)}` : ''}` };
-  const app: Record<string, number> = {
-    vendas_servicos: ex.faturado, subsidios: ex.outrosProveitos, gastos_pessoal: ex.pessoal, fse: ex.fixas - ex.pessoal + ex.gerais + ex.projetos + ex.socios,
-    amortizacoes: ex.amortizacoes, resultado_antes_impostos: ex.resultado, irc: ex.irc.total, resultado_liquido: ex.liquido, investimento: ex.investimento.total,
-  };
-  const comparar = Object.keys(contab).filter((k) => k in app);
+  // comparação com a contabilidade: cada documento contra a app até ao mês a que o documento se refere
+  const meses = [...new Set((docs ?? []).filter((d) => Object.keys(d.valores ?? {}).length).map((d) => (d.data_documento && String(d.data_documento).startsWith(String(ano)) ? Number(String(d.data_documento).slice(5, 7)) : 12)))];
+  const porMes = new Map<number, typeof ex>(await Promise.all(meses.map(async (m) => [m, m === 12 ? ex : await carregarExercicio(sb, ano, m)] as [number, typeof ex])));
+  const valorApp = (e: typeof ex): Record<string, number> => ({
+    vendas_servicos: e.faturado, subsidios: e.outrosProveitos, gastos_pessoal: e.pessoal, fse: e.fixas - e.pessoal + e.gerais + e.projetos + e.socios,
+    amortizacoes: e.amortizacoes, resultado_antes_impostos: e.resultado, irc: e.irc.total, resultado_liquido: e.liquido, investimento: e.investimento.total,
+  });
+  const MESES_N = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const linhasComp = (docs ?? []).flatMap((d) => {
+    const m = d.data_documento && String(d.data_documento).startsWith(String(ano)) ? Number(String(d.data_documento).slice(5, 7)) : 12;
+    const app = valorApp(porMes.get(m) ?? ex);
+    return Object.entries((d.valores ?? {}) as Record<string, number>).filter(([k]) => k in app).map(([k, v]) => ({ k, contab: Number(v), app: app[k], doc: `${CAMPOS_DOC[d.tipo]?.nome ?? d.tipo} · até ${m === 12 ? 'dezembro' : MESES_N[m - 1]}`, id: `${d.id}-${k}` }));
+  });
 
   return (
     <>
@@ -112,15 +117,15 @@ export default async function Ativos({ searchParams }: { searchParams: Promise<{
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <section className="card tabela">
           <h2>Comparação com a contabilidade · {ano}</h2>
-          {comparar.length ? (
+          {linhasComp.length ? (
             <table className="small">
               <thead><tr><th /><th className="r">Gestão (app)</th><th className="r">Contabilidade</th><th className="r">Diferença</th></tr></thead>
-              <tbody>{comparar.map((k) => { const d = app[k] - contab[k].v; const rel = contab[k].v ? Math.abs(d / contab[k].v) : 0; return (
-                <tr key={k}><td>{NOME_VALOR[k] ?? k}<div className="muted">{contab[k].doc}</div></td><td className="r n">{eur(app[k])}</td><td className="r n">{eur(contab[k].v)}</td>
-                  <td className={`r n ${rel > 0.1 && Math.abs(d) > 500 ? 'alerta' : 'muted'}`}>{d > 0 ? '+' : ''}{eur(d)}{contab[k].v ? <div className="muted">{Math.round(rel * 100)}%</div> : null}</td></tr>); })}</tbody>
+              <tbody>{linhasComp.map((x) => { const d = x.app - x.contab; const rel = x.contab ? Math.abs(d / x.contab) : 0; return (
+                <tr key={x.id}><td>{NOME_VALOR[x.k] ?? x.k}<div className="muted">{x.doc}</div></td><td className="r n">{eur(x.app)}</td><td className="r n">{eur(x.contab)}</td>
+                  <td className={`r n ${rel > 0.1 && Math.abs(d) > 500 ? 'alerta' : 'muted'}`}>{d > 0 ? '+' : ''}{eur(d)}{x.contab ? <div className="muted">{Math.round(rel * 100)}%</div> : null}</td></tr>); })}</tbody>
             </table>
           ) : <p className="muted small" style={{ margin: 0 }}>Ainda não há documentos com valores para {ano}. Carrega a demonstração de resultados, o balancete ou o mapa de amortizações e copia os valores principais.</p>}
-          <p className="small muted" style={{ marginBottom: 0 }}>Não é para bater ao euro: a gestão conta o pessoal pelas fixas, os pagamentos de sócios e as amortizações provisórias de outra forma. A laranja ficam as diferenças acima de 10% e de 500 €, que vale a pena perceber. Os fornecimentos e serviços externos da app juntam a estrutura e todas as despesas.</p>
+          <p className="small muted" style={{ marginBottom: 0 }}>Não é para bater ao euro: a gestão conta o pessoal pelas fixas, os pagamentos de sócios e as amortizações provisórias de outra forma. Cada documento compara-se com a app até ao mês da sua data (um balancete de outubro, com a data 31/10). A laranja ficam as diferenças acima de 10% e de 500 €, que vale a pena perceber. Os fornecimentos e serviços externos da app juntam a estrutura e todas as despesas.</p>
         </section>
 
         <section className="card tabela">

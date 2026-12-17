@@ -117,7 +117,7 @@ export function NovoDocumento({ ano, hoje }: { ano: number; hoje: string }) {
     <div className="form" style={{ background: 'var(--soft)', padding: 12, borderRadius: 10, marginTop: 10 }}>
       <div className="lin">
         <div className="campo"><span className="rot">Documento</span><select value={tipo} onChange={(e) => setTipo(e.target.value)}>{Object.entries(CAMPOS_DOC).map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}</select></div>
-        <div className="campo"><span className="rot">Data do documento</span><EscolherData valor={data} onChange={setData} /></div>
+        <div className="campo"><span className="rot">Período até (ex.: 31/10 para um balancete de outubro)</span><EscolherData valor={data} onChange={setData} /></div>
         <div className="campo"><span className="rot">Ficheiro (PDF ou Excel)</span><input type="file" accept=".pdf,.xlsx,.xls,.csv" onChange={(e) => setFicheiro(e.target.files?.[0] ?? null)} /></div>
       </div>
       {CAMPOS_DOC[tipo].campos.length > 0 && (
