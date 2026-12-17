@@ -1,3 +1,4 @@
+import { palavras, realces } from '@/lib/pesquisa';
 import Link from 'next/link';
 import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa, curta } from '@/lib/datas';
@@ -26,7 +27,8 @@ export default async function Analise({ searchParams }: { searchParams: SP }) {
   if (pessoaId) q = q.eq('pessoa_id', pessoaId);
   if (sp.projeto) q = q.eq('projeto_id', sp.projeto);
   const busca = (sp.q ?? '').trim();
-  if (ver === 'pesquisa' && busca) q = q.ilike('tarefa', `%${busca.replace(/[%_]/g, ' ')}%`);
+  const ps = palavras(busca);
+  if (ver === 'pesquisa') for (const w of ps) q = q.ilike('pesquisa', `%${w}%`);
   const precisa = ver === 'projetos' || busca || sp.projeto || pessoaId;
   const { data: regs } = ver === 'pesquisa' && precisa ? await q.order('data', { ascending: false }).limit(500) : { data: [] };
   const { data: agrup } = ver === 'projetos'
@@ -42,9 +44,8 @@ export default async function Analise({ searchParams }: { searchParams: SP }) {
   const total = ver === 'projetos' ? [...grupos.values()].reduce((a, g) => a + g.total, 0) : lista.reduce((a, r) => a + r.horas, 0);
   const ordenados = [...grupos.values()].sort((a, b) => b.total - a.total);
   const destaque = (t: string) => {
-    if (!busca || !t) return t;
-    const i = t.toLowerCase().indexOf(busca.toLowerCase());
-    return i < 0 ? t : <>{t.slice(0, i)}<mark>{t.slice(i, i + busca.length)}</mark>{t.slice(i + busca.length)}</>;
+    if (!ps.length || !t) return t;
+    return <>{realces(t, ps).map((x, i) => x.on ? <mark key={i}>{x.t}</mark> : x.t)}</>;
   };
 
   return (

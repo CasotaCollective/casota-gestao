@@ -1,3 +1,4 @@
+import { palavras } from '@/lib/pesquisa';
 import Link from 'next/link';
 import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa, curta } from '@/lib/datas';
@@ -17,14 +18,14 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
   const socio = eSocio(pessoa);
   const ano = Number(sp.ano) || Number(hojeLisboa().slice(0, 4));
 
-  const busca = (sp.q ?? '').replace(/[,()%*\\]/g, ' ').trim();
+  const busca = palavras(sp.q ?? '');
   const filtrar = () => { let q = sb.from('despesa')
     .select('id, data, descricao, fornecedor_texto, total, custo_liquido, categoria, tipo, tratamento, anos_amortizacao, projeto_id, scan_bizdocs, possivel_investimento, reembolsado_em, pago_em, criado_por, projeto(nome), pago:pessoa!despesa_pago_por_pessoa_fkey(nome), externo:pessoa_externa(nome, iban)')
     .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).order('data', { ascending: false }).order('id', { ascending: false });
   if (sp.projeto === 'geral') q = q.is('projeto_id', null).neq('tipo', 'suportado_por_socio');
   else if (sp.projeto) q = q.eq('projeto_id', sp.projeto);
   if (sp.tipo && TIPOS[sp.tipo]) q = q.eq('tipo', sp.tipo);
-  if (busca) q = q.or(['descricao', 'fornecedor_texto', 'observacoes', 'categoria', 'subcategoria', 'id'].map((c) => `${c}.ilike.%${busca}%`).join(','));
+  for (const w of busca) q = q.ilike('pesquisa', `%${w}%`);
   if (sp.scan === 'pendente') q = q.eq('scan_bizdocs', false);
   if (sp.scan === 'investimento') q = q.eq('possivel_investimento', true);
   if (sp.mes && /^\d{2}$/.test(sp.mes)) q = q.gte('data', `${ano}-${sp.mes}-01`).lt('data', Number(sp.mes) === 12 ? `${ano + 1}-01-01` : `${ano}-${String(Number(sp.mes) + 1).padStart(2, '0')}-01`);
@@ -68,7 +69,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
       )}
       {sp.ok && <div className="aviso good">Despesa {sp.ok} lançada.</div>}
       <div className="cab">
-        <div><h1>Despesas {ano}</h1><div className="muted">{busca ? `Resultados para «${busca}» · ` : ''}{nomeProjeto ?? (socio ? 'Todas as despesas' : 'Despesas de projetos')}</div></div>
+        <div><h1>Despesas {ano}</h1><div className="muted">{busca.length ? `Resultados para «${(sp.q ?? '').trim()}» · ` : ''}{nomeProjeto ?? (socio ? 'Todas as despesas' : 'Despesas de projetos')}</div></div>
         <Link className="btn pri" href="/despesas/nova">+ Lançar despesa</Link>
       </div>
 

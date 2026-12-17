@@ -1,7 +1,7 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { EscolherData } from '@/components/EscolherData';
-import { guardarParametros, novoCustoHora, guardarNomeSocios, guardarPessoa, alternarCategoria } from './actions';
+import { guardarParametros, novoCustoHora, guardarNomeSocios, guardarPessoa, alternarCategoria, novaCategoria } from './actions';
 
 const n = (s: string) => Number(String(s).replace(',', '.'));
 function useAcao() {
@@ -86,4 +86,16 @@ export function Categoria({ nome, ativa }: { nome: string; ativa: boolean }) {
   const [a, setA] = useState(ativa);
   const { p, correr } = useAcao();
   return <button className={`chip ${a ? 'on' : ''}`} disabled={p} title={a ? 'Clicar para esconder da lista' : 'Clicar para voltar a mostrar'} onClick={() => correr(async () => { const r = await alternarCategoria(nome, !a); if (!r.erro) setA(!a); return r; })}>{nome}</button>;
+}
+
+export function NovaCategoria() {
+  const [nome, setNome] = useState('');
+  const { p, correr, aviso } = useAcao();
+  const criar = () => correr(async () => { const r = await novaCategoria(nome); if (!r.erro) setNome(''); return r; }, 'Categoria acrescentada.');
+  return (
+    <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}>
+      <input value={nome} onChange={(e) => setNome(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); criar(); } }} placeholder="Nova categoria, ex.: Formação" style={{ maxWidth: 260 }} />
+      <button className="btn sm" disabled={p || !nome.trim()} onClick={criar}>+ Acrescentar categoria</button>{aviso}
+    </div>
+  );
 }

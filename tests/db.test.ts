@@ -39,6 +39,7 @@ beforeAll(async () => {
   await db.exec(mig('0014_fecho_faturacao.sql'));
   await db.exec(mig('0015_agregados.sql'));
   await db.exec(mig('0016_despesas_fixas.sql'));
+  await db.exec(mig('0017_pesquisa_sem_acentos.sql'));
   await db.exec(`
     insert into pessoa (id, nome, perfil, auth_user_id) values
       (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');
@@ -49,6 +50,20 @@ beforeAll(async () => {
       values ('D1', '2027-02-04', 'Atores', 1300, 'Sem IVA / Isento', 1300, 'Subcontratações', 'pago_pela_casota', 'PROJ-2027-0001-MARE-ALTA');
     insert into despesa (id, data, descricao, total, regime_iva, custo_liquido, categoria, tipo, tratamento, anos_amortizacao, pago_por_pessoa)
       values ('D2', '2027-03-08', 'Telemóvel', 899, '23% · deduz 100%', 730.89, 'Equipamento', 'suportado_por_socio', 'investimento', 3, (select id from pessoa where nome='Miguel'));`);
+});
+
+describe('pesquisa sem acentos', () => {
+  it('a coluna pesquisa da despesa e das horas fica sem acentos nem maiúsculas, igual à normalização da app', async () => {
+    await db.query(`update despesa set fornecedor_texto = 'Galp Leiria', observacoes = 'Gasóleo — João' where id = 'D1'`);
+    const r = await db.query<{ pesquisa: string }>(`select pesquisa from despesa where id = 'D1'`);
+    expect(r.rows[0].pesquisa).toBe('d1 atores galp leiria gasoleo joao subcontratacoes');
+    const { palavras } = await import('../src/lib/pesquisa');
+    for (const w of palavras('GASOLEO joão')) expect(r.rows[0].pesquisa).toContain(w);
+  });
+  it('realça a palavra encontrada mesmo com acentos no texto', async () => {
+    const { realces, palavras } = await import('../src/lib/pesquisa');
+    expect(realces('Reunião com o João', palavras('joao reuniao')).filter((x) => x.on).map((x) => x.t)).toEqual(['Reunião', 'João']);
+  });
 });
 
 describe('base de dados: integridade', () => {

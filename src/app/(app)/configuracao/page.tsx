@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa } from '@/lib/datas';
 import { parametros } from '@/lib/regras';
-import { Parametros, TextoParametro, CustoHora, NomeSocios, Pessoa, Categoria } from './Formularios';
+import { Parametros, TextoParametro, CustoHora, NomeSocios, Pessoa, Categoria, NovaCategoria } from './Formularios';
 
 const fmt = (x: unknown, pct = false) => (x === undefined || x === null ? '' : String(pct ? Math.round(Number(x) * 10000) / 100 : x).replace('.', ','));
 
@@ -59,7 +59,8 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
           <h2>Despesas</h2>
           <TextoParametro ano={0} chave="bizdocs_url" inicial={typeof glob.bizdocs_url === 'string' ? glob.bizdocs_url : ''} rotulo="Atalho do BizDocs (endereço onde entram para enviar os scans)" placeholder="https://…" />
           <div style={{ marginTop: 14 }}><div className="small muted" style={{ marginBottom: 6 }}>Categorias de despesa (clicar para esconder ou mostrar na lista ao lançar)</div>
-            <div className="chips">{(cats ?? []).map((c) => <Categoria key={c.nome} nome={c.nome} ativa={c.ativa} />)}</div></div>
+            <div className="chips">{(cats ?? []).map((c) => <Categoria key={c.nome} nome={c.nome} ativa={c.ativa} />)}</div>
+            <NovaCategoria /></div>
         </section>
         <section className="card tabela">
           <h2>Pessoas e perfis</h2>

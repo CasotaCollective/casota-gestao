@@ -47,3 +47,16 @@ export async function alternarCategoria(nome: string, ativa: boolean): Promise<{
   try { const { sb } = await socio(); const { error } = await sb.from('categoria_despesa').update({ ativa }).eq('nome', nome); return ok(error); }
   catch (e) { return { erro: (e as Error).message }; }
 }
+
+export async function novaCategoria(nome: string): Promise<{ erro?: string }> {
+  try {
+    const { sb } = await socio();
+    const n = nome.trim().replace(/\s+/g, ' ');
+    if (!n) return { erro: 'Escreve o nome da categoria.' };
+    const { data: existe } = await sb.from('categoria_despesa').select('nome').ilike('nome', n).maybeSingle();
+    if (existe) return { erro: `Já existe a categoria «${existe.nome}».` };
+    const { data: ult } = await sb.from('categoria_despesa').select('ordem').order('ordem', { ascending: false }).limit(1).maybeSingle();
+    const { error } = await sb.from('categoria_despesa').insert({ nome: n, ordem: (Number(ult?.ordem) || 0) + 1 });
+    return ok(error);
+  } catch (e) { return { erro: (e as Error).message }; }
+}
