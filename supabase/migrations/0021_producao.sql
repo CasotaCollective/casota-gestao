@@ -134,7 +134,13 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
--- a colaboradora e a produção precisam de ver os projetos e as pessoas para a produção (só leitura; já viam nas horas)
+-- quem tem o perfil «produção» também vê os projetos, as pessoas e os clientes (só leitura; a colaboradora já via)
+do $$ declare t text; begin
+  foreach t in array array['projeto', 'pessoa', 'cliente'] loop
+    execute format('drop policy if exists producao_le on public.%I', t);
+    execute format('create policy producao_le on public.%I for select to authenticated using (public.e_producao())', t);
+  end loop;
+end $$;
 
 -- armazenamento das fotos de produção (referências, locais, casting): privado, para a equipa de produção
 do $$ begin
