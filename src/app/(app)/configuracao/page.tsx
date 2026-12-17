@@ -13,7 +13,7 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
   if (!eSocio(pessoa)) return <div className="card"><p className="muted">A configuração só está disponível para os sócios.</p></div>;
   const hoje = hojeLisboa();
   const ano = Number(sp.ano) || Math.max(2027, Number(hoje.slice(0, 4)));
-  const [p, { data: custos }, { data: pessoas }, { data: nomes }, { data: cats }, glob, { data: projs }, { data: ativs }] = await Promise.all([
+  const [p, { data: custos }, { data: pessoas }, { data: nomes }, { data: cats }, glob, { data: projs }, { data: ativs }, { data: ppc }] = await Promise.all([
     parametros(sb, ano),
     sb.from('custo_hora').select('pessoa_id, valor, inicio, fim').order('inicio'),
     sb.from('pessoa').select('id, nome, email, perfil, ativo').order('nome'),
@@ -22,6 +22,7 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
     parametros(sb, 0),
     sb.from('projeto').select('id, nome, estado, exercicio_origem').order('exercicio_origem', { ascending: false }).order('nome'),
     sb.from('atividade_interna').select('id, nome, ausencia').order('nome'),
+    sb.from('parametro').select('valor').eq('exercicio', ano).eq('chave', 'pagamentos_por_conta').maybeSingle(),
   ]);
   const custoAtual = (pid: string | null) => {
     const c = (custos ?? []).filter((x) => (pid ? x.pessoa_id === pid : !x.pessoa_id) && x.inicio <= hoje && (!x.fim || x.fim >= hoje)).at(-1)
@@ -52,6 +53,13 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
           <h2>Orçamentos e pessoal · {ano}</h2>
           <Parametros ano={ano} inicial={{ iva: fmt(p.iva, true), taxa_ss_patronal: fmt(p.taxa_ss_patronal ?? 0.2375, true) }}
             campos={[{ chave: 'iva', rotulo: 'IVA por defeito nos orçamentos (%)', pct: true }, { chave: 'taxa_ss_patronal', rotulo: 'Segurança Social patronal (%)', pct: true }]} />
+        </section>
+        <section className="card">
+          <h2>IRC e derrama · {ano}</h2>
+          <Parametros ano={ano} inicial={{ irc_pme: fmt(p.irc_pme ?? 0.15, true), irc_limite_pme: fmt(p.irc_limite_pme ?? 50000), irc_geral: fmt(p.irc_geral ?? 0.19, true), derrama: fmt(p.derrama ?? 0.015, true), pagamentos_por_conta: fmt(ppc?.valor ?? '') }}
+            campos={[{ chave: 'irc_pme', rotulo: 'Taxa PME (%)', pct: true }, { chave: 'irc_limite_pme', rotulo: 'Até (€ de matéria coletável)' }, { chave: 'irc_geral', rotulo: 'Taxa geral no excedente (%)', pct: true },
+              { chave: 'derrama', rotulo: 'Derrama municipal (%)', pct: true }, { chave: 'pagamentos_por_conta', rotulo: `Pagamentos por conta feitos em ${ano} (€)` }]} />
+          <p className="small muted" style={{ marginBottom: 0 }}>Usados no <Link href={`/exercicio?ano=${ano}`}>resumo do exercício</Link>. Em 2027 a taxa geral é 18% e a das PME continua 15% até 50 000 €.</p>
         </section>
         <section className="card">
           <h2>Pagamentos de sócios</h2>

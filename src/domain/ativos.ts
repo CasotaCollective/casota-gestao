@@ -17,17 +17,16 @@ export function amortizacaoAcumulada(valor: number, vidaAnos: number, inicio: st
   return Math.min(valor, (valor / total) * meses);
 }
 
-/** Amortização usada na gestão (regra do Excel atual, verificada contra o _CADASTRO_ATIVOS de 2026):
- *  - no ano de aquisição: duodécimos a partir do mês de início (estimativa da Casota);
- *  - nos anos seguintes: a quota anual completa (valor / vida), limitada ao que falta amortizar
- *    segundo a contabilidade (acumulada confirmada pelo TOC no fim do ano anterior, quando existe);
- *  - uma amortização confirmada pela contabilidade para o ano substitui sempre a estimativa. */
+/** Amortização usada na gestão (regra da contabilidade, confirmada em dezembro de 2026): cada bem amortiza mensalmente,
+ *  a partir do mês da compra (inclusive) — comprado em dezembro, conta só 1 mês no ano; nos anos seguintes 12 meses; no último,
+ *  só os meses que faltam. Quando há a amortização acumulada confirmada pela contabilidade a 31/12/2025, nunca se passa do que
+ *  falta amortizar. Uma amortização confirmada pela contabilidade para o ano substitui sempre a estimativa. */
 export function amortizacaoGestao(a: { valor: number; vida: number; inicio: string; acumuladaAnterior?: number | null; confirmada?: number | null }, ano: number): number {
   if (a.confirmada != null) return a.confirmada;
-  const anoIni = Number(a.inicio.slice(0, 4));
-  if (ano < anoIni || !a.valor || a.vida <= 0) return 0;
-  if (ano === anoIni) return amortizacaoDoAno(a.valor, a.vida, a.inicio, ano);
-  const quota = a.valor / a.vida;
-  if (a.acumuladaAnterior != null) return Math.min(quota, Math.max(a.valor - a.acumuladaAnterior, 0));
-  return ano - anoIni < a.vida ? quota : 0;
+  if (!a.valor || a.vida <= 0) return 0;
+  const doAno = amortizacaoDoAno(a.valor, a.vida, a.inicio, ano);
+  if (a.acumuladaAnterior == null || ano < 2026) return doAno;
+  let ja = a.acumuladaAnterior;
+  for (let y = 2026; y < ano; y++) ja += amortizacaoDoAno(a.valor, a.vida, a.inicio, y);
+  return Math.min(doAno, Math.max(a.valor - ja, 0));
 }

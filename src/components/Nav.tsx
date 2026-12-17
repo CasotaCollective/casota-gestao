@@ -9,10 +9,12 @@ export function Nav({ pendentes, socio }: { pendentes: number; socio: boolean })
   return (
     <nav className="nav">
       {item('/horas', 'Horas')}
+      {socio && item('/projetos', 'Projetos')}
       {socio && item('/orcamentos', 'Orçamentos')}
       {socio && item('/faturacao', 'Faturação')}
       {item('/despesas', 'Despesas', pendentes > 0 ? <span className="tag warn" style={{ marginLeft: 6 }} title="Despesas sem scan no BizDocs">{pendentes}</span> : null)}
       {socio && item('/fixas', 'Fixas')}
+      {socio && item('/exercicio', 'Exercício')}
       {socio && item('/configuracao', 'Configuração')}
     </nav>
   );

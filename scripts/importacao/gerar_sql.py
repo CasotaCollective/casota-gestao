@@ -117,14 +117,17 @@ EQUIPA = {'pedro': 'Pedro Marques', 'rui': 'Rui Gaspar', 'telmo': 'Telmo Soares'
           'miguel': 'Miguel Ferraz', 'adriana': 'Adriana Valente', 'pedro / adriana': 'Pedro Marques'}
 TIPO = {'Pago pela Casota': 'pago_pela_casota', 'Adiantamento': 'adiantamento', 'Suportado por sócio': 'suportado_por_socio', 'Por pagar': 'por_pagar'}
 
+usados = set()
 def anos_de(desp):
-    """Anos de amortização de um investimento: o ativo com o mesmo ID de despesa ou, se não houver, o mesmo valor (± 0,05 €)."""
+    """Anos de amortização de um investimento: o ativo com o mesmo ID de despesa ou, se não houver, um ativo sem ID de despesa
+    com o mesmo valor (± 0,05 €) que ainda não esteja ligado a outra despesa."""
     for a in ativos:
         if a.get('idDespesa') and str(a['idDespesa']).strip() == desp['id']:
-            return a['vida'], a['codigo']
+            usados.add(a['codigo']); return a['vida'], a['codigo']
     for a in ativos:
+        if a.get('idDespesa') or a.get('provisorio') or a['codigo'] in usados: continue
         if abs((a['valor'] or 0) - (desp['total'] or 0)) < 0.05 or abs((a['valor'] or 0) - (desp['liquido'] or 0)) < 0.05:
-            return a['vida'], a['codigo']
+            usados.add(a['codigo']); return a['vida'], a['codigo']
     return 3, None
 
 desp, externos, ligacoes = [], set(), []
@@ -195,6 +198,8 @@ select d.id, d.data, d.fornecedor, d.descricao, d.total, d.regime, d.liquido, d.
        (select ip.projeto_id from imp_proj ip where ip.projeto is not distinct from d.projeto and ip.id_projeto is not distinct from d.id_projeto),
        true, d.reembolsado, d.tipo_documento, d.meio, d.subcategoria, d.observacoes, null
 from imp_desp d;
+-- despesas «por rever» no Excel (ex.: sem fatura nem pagamento): ficam registadas mas fora das contas
+update despesa set por_rever = true where (id like 'MIG-%' or id like 'DESP%') and observacoes like '%tipo no ficheiro de 2026: Por rever%';
 
 select 'despesas' as o_que, count(*)::text as quantos from despesa where id like 'MIG-%' or id like 'DESP%'
 union all select 'total c/ IVA', to_char(sum(total), 'FM9999999D00') from despesa where id like 'MIG-%' or id like 'DESP%'
@@ -239,8 +244,22 @@ for oid, vs in por_orc.items():
                              l['EQUIPA'] or 0, l['QUANTIDADE'] or 0, l['PRECO_TABELA'], l['PRECO_APLICADO'] or 0, l['CUSTO_EXT_UNIT'],
                              l['HORAS_PESSOA'] or 0, tit, mes, terr))
 
-at_rows = [(a['codigo'], a['descricao'], a['valor'], a['vida'], a['inicio'], a['acumTOC2025'], a['tipoPagamento'] == 'Suportado por sócio', a['confirmada2026'])
+at_rows = [(a['codigo'], a['descricao'], a['valor'], a['vida'], a['inicio'], a['acumTOC2025'], a['tipoPagamento'] == 'Suportado por sócio', bool(a.get('provisorio')), a['confirmada2026'])
            for a in ativos]
+
+bloco_ativos = f"""-- cadastro de ativos (amortizações de 2026)
+delete from amortizacao_confirmada where ativo_id in ({', '.join(q(a[0]) for a in at_rows)});
+delete from ativo where id in ({', '.join(q(a[0]) for a in at_rows)});
+insert into ativo (id, descricao, valor, vida_anos, inicio, acumulada_toc_inicial, suportado_por_socio, provisorio)
+select id, descricao, valor::numeric, vida::numeric, inicio::date, acum::numeric, socio::boolean, prov::boolean from (values
+{valores([a[:8] for a in at_rows])}
+) as v(id, descricao, valor, vida, inicio, acum, socio, prov);
+insert into amortizacao_confirmada (ativo_id, exercicio, valor)
+select v.id, 2026, v.valor::numeric from (values {', '.join('(' + q(a[0]) + ', ' + q(a[8]) + ')' for a in at_rows if a[8] is not None) or "(null::text, null::numeric)"}) as v(id, valor) where v.id is not null;
+update ativo a set despesa_id = v.despesa from (values {', '.join('(' + q(c) + ', ' + q(d) + ')' for c, d in ligacoes) or "(null::text, null::text)"}) as v(ativo, despesa)
+where a.id = v.ativo and exists (select 1 from despesa d where d.id = v.despesa) and not exists (select 1 from ativo x where x.despesa_id = v.despesa);
+
+"""
 
 sql_orc = f"""-- Importação de 2026 · 3/3 · Orçamentos ({len(orc_rows)} orçamentos, {len(ver_rows)} versões, {len(lin_rows)} linhas) e cadastro de ativos ({len(at_rows)})
 -- Gerado por scripts/importacao/gerar_sql.py a partir dos Excel oficiais. Pode correr mais do que uma vez.
@@ -297,18 +316,7 @@ update projeto p set estado = 'adjudicado' where estado in ('sem_orcamento', 'em
   and exists (select 1 from orcamento o join orcamento_versao v on v.orcamento_id = o.id where o.projeto_id = p.id and v.estado = 'adjudicado');
 update projeto p set estado = 'em_orcamento' where estado = 'sem_orcamento' and exists (select 1 from orcamento o where o.projeto_id = p.id);
 
--- cadastro de ativos (amortizações de 2026)
-delete from amortizacao_confirmada where ativo_id in ({', '.join(q(a[0]) for a in at_rows)});
-delete from ativo where id in ({', '.join(q(a[0]) for a in at_rows)});
-insert into ativo (id, descricao, valor, vida_anos, inicio, acumulada_toc_inicial, suportado_por_socio)
-select id, descricao, valor::numeric, vida::numeric, inicio::date, acum::numeric, socio::boolean from (values
-{valores([a[:7] for a in at_rows])}
-) as v(id, descricao, valor, vida, inicio, acum, socio);
-insert into amortizacao_confirmada (ativo_id, exercicio, valor)
-select v.id, 2026, v.valor::numeric from (values {', '.join('(' + q(a[0]) + ', ' + q(a[7]) + ')' for a in at_rows if a[7] is not None) or "(null::text, null::numeric)"}) as v(id, valor) where v.id is not null;
-update ativo a set despesa_id = v.despesa from (values {', '.join('(' + q(c) + ', ' + q(d) + ')' for c, d in ligacoes) or "(null::text, null::text)"}) as v(ativo, despesa)
-where a.id = v.ativo and exists (select 1 from despesa d where d.id = v.despesa) and not exists (select 1 from ativo x where x.despesa_id = v.despesa);
-
+{bloco_ativos}
 select 'orçamentos' as o_que, count(*)::text as quantos from orcamento where id in (select id from imp_ids)
 union all select 'versões', count(*)::text from orcamento_versao where orcamento_id in (select id from imp_ids)
 union all select 'linhas', count(*)::text from orcamento_linha where versao_id in (select v.id from orcamento_versao v where v.orcamento_id in (select id from imp_ids))
@@ -316,7 +324,38 @@ union all select 'ativos', count(*)::text from ativo where id in ({', '.join(q(a
 commit;
 """
 
-for nome, txt in [('1_horas_2026.sql', sql_horas), ('2_despesas_2026.sql', sql_desp), ('3_orcamentos_ativos_2026.sql', sql_orc)]:
+gp = os.path.join(BASE, 'gestao_2026.json')
+gestao = json.load(open(gp if os.path.exists(gp) else os.path.join(RAIZ, 'tests', 'fixtures', 'gestao_2026.json')))
+# apoios associados a um projeto (só para ler na ficha; o 20_TRATAMENTO_RENTABILIDADE liga o apoio da DGArtes ao KHANA_DGARTES)
+LIGAR = {'khana': 'PROJ-LEGACY-2026-0049'}
+proj_de = lambda o: next((pid for k, pid in LIGAR.items() if k in f"{o['descricao']} {o['entidade'] or ''}".lower()), None)
+prov_rows = [(o['data'], o['entidade'], o['descricao'], o['valor'], o['observacoes'], proj_de(o)) for o in gestao['outros_proveitos']]
+prev_rows = [(x['id'], x['adjudicado'], x['horas'], x['pre'], x['prod'], x['pos']) for x in gestao['previsto']]
+sql_gestao = f"""-- Importação de 2026 · 6 · Outros proveitos ({len(prov_rows)}), valores previstos por projeto ({len(prev_rows)}) e cadastro de ativos ({len(at_rows)}, dos quais {sum(1 for a in at_rows if a[7])} provisórios)
+-- Gerado por scripts/importacao/gerar_sql.py a partir do ficheiro de gestão financeira. Pode correr mais do que uma vez.
+begin;
+delete from outro_proveito where origem = 'migracao_2026';
+insert into outro_proveito (data, entidade, descricao, valor, observacoes, projeto_id, origem, criado_por)
+select v.data::date, v.entidade::text, v.descricao::text, v.valor::numeric, v.obs::text, (select p.id from projeto p where p.id = v.proj), 'migracao_2026', null from (values
+{valores(prov_rows)}
+) as v(data, entidade, descricao, valor, obs, proj);
+
+delete from projeto_previsto where origem = 'migracao_2026';
+insert into projeto_previsto (projeto_id, adjudicado, horas_previstas, horas_pre, horas_prod, horas_pos, origem)
+select v.id, v.adj::numeric, v.horas::numeric, v.pre::numeric, v.prod::numeric, v.pos::numeric, 'migracao_2026' from (values
+{valores(prev_rows)}
+) as v(id, adj, horas, pre, prod, pos)
+where exists (select 1 from projeto p where p.id = v.id) and not exists (select 1 from projeto_previsto x where x.projeto_id = v.id);
+
+{bloco_ativos}
+select 'outros proveitos' as o_que, to_char(sum(valor), 'FM9999999D00') as quantos from outro_proveito where origem = 'migracao_2026'
+union all select 'projetos com previsto', count(*)::text from projeto_previsto where origem = 'migracao_2026'
+union all select 'ativos', count(*)::text from ativo where id in ({', '.join(q(a[0]) for a in at_rows)})
+union all select 'ativos provisórios', count(*)::text from ativo where provisorio;
+commit;
+"""
+
+for nome, txt in [('1_horas_2026.sql', sql_horas), ('2_despesas_2026.sql', sql_desp), ('3_orcamentos_ativos_2026.sql', sql_orc), ('6_gestao_2026.sql', sql_gestao)]:
     open(os.path.join(OUT, nome), 'w').write(txt)
     print(nome, f'{len(txt) / 1024:.0f} KB')
 print('externos:', sorted(externos), '| investimentos ligados a ativos:', len(ligacoes))

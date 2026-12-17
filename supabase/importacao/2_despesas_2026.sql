@@ -1070,7 +1070,7 @@ ShotDeck', 7.33, 'Sem IVA / Isento', 7.33, 'Escritório', 'corrente', null, 'pag
 ('DESP-1757C4FA', '2026-12-01', 'Almoço', 'Café Oriental', 87.9, 'Sem IVA / Isento', 87.9, 'Alimentação', 'corrente', null, 'pago_pela_casota', null, null, 'PROJ-2026-0003-GUIMARAES', 'MOSTRA JOVENS CRIADORES', null, 'fatura', 'Débito Pedro', null, 'data aproximada (o ficheiro de 2026 só tinha o mês)'),
 ('DESP-85140E58', '2026-12-01', 'Jantar', 'Café Oriental', 79.4, 'Sem IVA / Isento', 79.4, 'Alimentação', 'corrente', null, 'pago_pela_casota', null, null, 'PROJ-2026-0003-GUIMARAES', 'MOSTRA JOVENS CRIADORES', null, 'fatura', 'Débito Pedro', null, 'data aproximada (o ficheiro de 2026 só tinha o mês)'),
 ('DESP-BEC79AB2', '2026-12-01', 'Jantar', 'Dom brasas Guimarães', 34.4, 'Sem IVA / Isento', 34.4, 'Alimentação', 'corrente', null, 'pago_pela_casota', null, null, 'PROJ-2026-0003-GUIMARAES', 'MOSTRA JOVENS CRIADORES', null, 'fatura', 'Débito Pedro', null, 'data aproximada (o ficheiro de 2026 só tinha o mês)'),
-('DESP-965871D7', '2026-11-01', 'iphone 17 pro', 'Worten', 1199.0, '23% · deduz 100%', 974.7967, 'Outros', 'investimento', 3.0, 'pago_pela_casota', null, null, null, null, null, 'fatura', 'Crédito Manel', null, 'data aproximada (o ficheiro de 2026 só tinha o mês)'),
+('DESP-965871D7', '2026-11-01', 'iphone 17 pro', 'Worten', 1199.0, '23% · deduz 100%', 974.7967, 'Outros', 'investimento', 3, 'pago_pela_casota', null, null, null, null, null, 'fatura', 'Crédito Manel', null, 'data aproximada (o ficheiro de 2026 só tinha o mês)'),
 ('DESP-CD67C596', '2026-12-01', 'MacBook Air 13"', 'Worten', 1299.0, '23% · deduz 100%', 1056.0976, 'Outros', 'investimento', 3, 'pago_pela_casota', null, null, null, null, null, 'fatura', 'Crédito Miguel', null, 'data aproximada (o ficheiro de 2026 só tinha o mês)'),
 ('DESP-4DC4E477', '2026-12-01', 'Seguro Dano Roubo 1 ano MacBook Air 13"', 'Worten', 74.99, 'Sem IVA / Isento', 74.99, 'Outros', 'corrente', null, 'pago_pela_casota', null, null, null, null, null, 'fatura', 'Crédito Miguel', null, 'data aproximada (o ficheiro de 2026 só tinha o mês)'),
 ('DESP-B47E179C', '2026-12-01', 'Cabo Carregamento Apple 240W', 'Worten', 29.99, '23% · deduz 100%', 24.3821, 'Outros', 'corrente', null, 'pago_pela_casota', null, null, null, null, null, 'fatura', 'Crédito Miguel', null, 'data aproximada (o ficheiro de 2026 só tinha o mês)'),
@@ -1116,6 +1116,8 @@ select d.id, d.data, d.fornecedor, d.descricao, d.total, d.regime, d.liquido, d.
        (select ip.projeto_id from imp_proj ip where ip.projeto is not distinct from d.projeto and ip.id_projeto is not distinct from d.id_projeto),
        true, d.reembolsado, d.tipo_documento, d.meio, d.subcategoria, d.observacoes, null
 from imp_desp d;
+-- despesas «por rever» no Excel (ex.: sem fatura nem pagamento): ficam registadas mas fora das contas
+update despesa set por_rever = true where (id like 'MIG-%' or id like 'DESP%') and observacoes like '%tipo no ficheiro de 2026: Por rever%';
 
 select 'despesas' as o_que, count(*)::text as quantos from despesa where id like 'MIG-%' or id like 'DESP%'
 union all select 'total c/ IVA', to_char(sum(total), 'FM9999999D00') from despesa where id like 'MIG-%' or id like 'DESP%'

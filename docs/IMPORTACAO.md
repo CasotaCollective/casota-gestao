@@ -23,7 +23,11 @@ Regra: **cada registo num só sítio**. Em dezembro, horas e despesas só no Exc
 ## Passos
 1. Transferir de novo, do Google Sheets (Ficheiro → Transferir → Microsoft Excel), os 5 ficheiros: Registo de Horas, Horas Adriana,
    Despesas Operacional, Orçamentos e Gestão Financeira. Enviar ao Claude.
-2. Claude corre `scripts/importacao/atualizar.sh <pasta>`: extrai, gera os 3 SQL e confirma num PostgreSQL de teste que os totais batem com os Excel.
-3. Colar no SQL Editor do Supabase, por ordem: `1_horas_2026.sql`, `2_despesas_2026.sql`, `3_orcamentos_ativos_2026.sql`.
+2. Claude corre `scripts/importacao/atualizar.sh <pasta>`: extrai, gera os SQL e confirma num PostgreSQL de teste que os totais batem com os Excel
+   (incluindo o resumo do exercício de 2026 comparado com o 00_RESUMO).
+3. Importar na app (Faturação) o SAF-T do ano inteiro de 2026.
+4. Colar no SQL Editor do Supabase, por ordem: `1_horas_2026.sql`, `2_despesas_2026.sql`, `3_orcamentos_ativos_2026.sql`,
+   `4_faturacao_2026.sql`, `5_despesas_fixas_2026.sql`, `6_gestao_2026.sql` (outros proveitos, previstos por projeto e ativos, incluindo os provisórios
+   lançados só na gestão).
    Cada ficheiro termina com uma tabela de contagens; se algum nome não tiver correspondência, não grava nada e diz qual é.
-4. A partir daí tudo é registado só na app.
+5. A partir daí tudo é registado só na app.

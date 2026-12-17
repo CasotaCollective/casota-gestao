@@ -13,6 +13,15 @@ describe('ativos: reproduz as amortizações de 2026 do _CADASTRO_ATIVOS', () =>
     expect(amortizacaoGestao({ ...a, acumuladaAnterior: a.acumTOC2025, confirmada: a.confirmada2026 }, 2026)).toBeCloseTo(a.usada2026, 2);
     if (a.inicio >= '2026') expect(amortizacaoAcumulada(a.valor, a.vida, a.inicio, 2026)).toBeCloseTo(a.acumulada2026, 2);
   });
+  it('regra da contabilidade: comprado em dezembro conta só 1 mês; no último ano só os meses que faltam', async () => {
+    expect(amortizacaoGestao({ valor: 3600, vida: 3, inicio: '2026-12-04' }, 2026)).toBeCloseTo(100, 2);
+    expect(amortizacaoGestao({ valor: 3600, vida: 3, inicio: '2026-12-04' }, 2027)).toBeCloseTo(1200, 2);
+    expect(amortizacaoGestao({ valor: 3600, vida: 3, inicio: '2026-12-04' }, 2029)).toBeCloseTo(1100, 2);
+    const { irc, amortizacaoAteMes } = await import('../src/domain/exercicio');
+    expect(irc(121827.34, { pme: 0.15, geral: 0.19, limitePme: 50000, derrama: 0.015, pagamentosPorConta: 1470 })).toMatchObject({ pme: 7500, excedente: 13647.19, derrama: 1827.41, total: 22974.6, aPagar: 21504.6 });
+    expect(irc(-5000, { pme: 0.15, geral: 0.19, limitePme: 50000, derrama: 0.015 }).total).toBe(0);
+    expect(amortizacaoAteMes({ id: 'x', descricao: '', valor: 1200, vida: 1, inicio: '2027-01-10', socio: false, provisorio: false }, 2027, 3)).toBeCloseTo(300, 2);
+  });
   it('duodécimos: comprado em março, vida de 1 ano, conta 10 meses no ano', () => {
     expect(amortizacaoDoAno(1200, 1, '2026-03-13', 2026)).toBe(1000);
     expect(amortizacaoDoAno(1200, 1, '2026-03-13', 2027)).toBe(200);

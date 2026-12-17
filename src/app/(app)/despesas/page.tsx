@@ -20,7 +20,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
 
   const busca = palavras(sp.q ?? '');
   const filtrar = () => { let q = sb.from('despesa')
-    .select('id, data, descricao, fornecedor_texto, total, custo_liquido, categoria, tipo, tratamento, anos_amortizacao, projeto_id, scan_bizdocs, possivel_investimento, reembolsado_em, pago_em, criado_por, projeto(nome), pago:pessoa!despesa_pago_por_pessoa_fkey(nome), externo:pessoa_externa(nome, iban)')
+    .select('id, data, descricao, fornecedor_texto, total, custo_liquido, categoria, tipo, tratamento, anos_amortizacao, projeto_id, scan_bizdocs, possivel_investimento, por_rever, reembolsado_em, pago_em, criado_por, projeto(nome), pago:pessoa!despesa_pago_por_pessoa_fkey(nome), externo:pessoa_externa(nome, iban)')
     .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).order('data', { ascending: false }).order('id', { ascending: false });
   if (sp.projeto === 'geral') q = q.is('projeto_id', null).neq('tipo', 'suportado_por_socio');
   else if (sp.projeto) q = q.eq('projeto_id', sp.projeto);
@@ -112,6 +112,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
                     <td className="n small">{curta(d.data)}<div className="muted">{d.id}</div></td>
                     <td><b>{d.descricao}</b><div className="small muted">{[d.fornecedor_texto, d.categoria].filter(Boolean).join(' · ')}</div>
                       {d.tratamento === 'investimento' && <span className="tag acc">Investimento · {d.anos_amortizacao} anos</span>}
+                      {d.por_rever && <span className="tag warn" title="Fica registada mas não entra nas contas até ser decidido o que fazer">Por rever · não conta</span>}
                       {d.possivel_investimento && (socio ? <DecidirInvestimento id={d.id} /> : <span className="tag warn">Assinalada como possível investimento</span>)}</td>
                     <td className="small">{d.tipo === 'suportado_por_socio' ? <>{nomeSocios?.nome ?? 'Pagamentos de sócios'}<div className="muted">pago por {pago?.nome}</div></> : proj ? <Link href={filtro({ projeto: d.projeto_id! })}>{proj.nome}</Link> : <span className="muted">Despesa geral</span>}</td>
                     <td className="r n">{eur(num(d.total))}</td>

@@ -1,0 +1,49 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { parametros } from '@/lib/regras';
+import { todos } from '@/lib/todos';
+import { num } from '@/lib/formato';
+import { resumoFixas, type LinhaFixa, type Periodicidade } from '@/domain/fixas';
+import { calcExercicio, type DespesaEx, type AtivoEx } from '@/domain/exercicio';
+
+/** Junta tudo o que o resumo do exercício precisa (faturação, outros proveitos, fixas, despesas, ativos, taxas) e faz as contas. */
+export async function carregarExercicio(sb: SupabaseClient, ano: number, ateMes = 12) {
+  const fimPeriodo = ateMes >= 12 ? `${ano}-12-31` : new Date(Date.UTC(ano, ateMes, 0)).toISOString().slice(0, 10);
+  const [p, faturas, outros, { data: fixasDb }, { data: valores }, despesas, { data: ativosDb }, { data: nomeSocios }, { data: ppc }] = await Promise.all([
+    parametros(sb, ano),
+    todos<{ base: number }>((de, ate) => sb.from('fatura').select('base').eq('anulada', false).gte('data', `${ano}-01-01`).lte('data', fimPeriodo).range(de, ate)),
+    sb.from('outro_proveito').select('id, data, entidade, descricao, valor, projeto_id, observacoes, origem, projeto(nome)').gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).order('data'),
+    sb.from('despesa_fixa').select('*'),
+    sb.from('despesa_fixa_valor').select('fixa_id, mes, valor').gte('mes', `${ano}-01-01`).lte('mes', `${ano}-12-01`),
+    todos<Record<string, unknown>>((de, ate) => sb.from('despesa')
+      .select('id, data, descricao, fornecedor_texto, custo_liquido, tipo, tratamento, projeto_id, por_rever, reembolsado_em, anos_amortizacao')
+      .or(`and(data.gte.${ano}-01-01,data.lte.${ano}-12-31),tratamento.eq.investimento`).order('id').range(de, ate)),
+    sb.from('ativo').select('id, descricao, valor, vida_anos, inicio, acumulada_toc_inicial, suportado_por_socio, provisorio, despesa_id, amortizacao_confirmada(exercicio, valor)'),
+    sb.from('pagamentos_socios_nome').select('nome').eq('exercicio', ano).maybeSingle(),
+    sb.from('parametro').select('valor').eq('exercicio', ano).eq('chave', 'pagamentos_por_conta').maybeSingle(),   // só deste ano
+  ]);
+  const taxa = Number(p.taxa_ss_patronal ?? 0.2375);
+  const linhas = (fixasDb ?? []).map((l) => {
+    const reais: Record<number, number> = {};
+    for (const v of valores ?? []) if (v.fixa_id === l.id) reais[Number(String(v.mes).slice(5, 7))] = num(v.valor);
+    return { id: l.id, grupo: l.grupo, categoria: l.categoria, descricao: l.descricao, periodicidade: l.periodicidade as Periodicidade, valor: num(l.valor),
+      nPessoas: num(l.n_pessoas), inicio: l.inicio, fim: l.fim, sujeitoSS: l.sujeito_ss, taxaSS: l.taxa_ss === null ? null : num(l.taxa_ss), reais } as LinhaFixa & { reais: Record<number, number> };
+  });
+  const fx = resumoFixas(linhas, ano, taxa);
+  const fixas = fx.meses.slice(0, ateMes).reduce((a, x) => a + x, 0);
+  const ds: DespesaEx[] = despesas.map((d) => ({
+    id: String(d.id), data: String(d.data), custo: num(d.custo_liquido), tipo: String(d.tipo), tratamento: String(d.tratamento), projeto: !!d.projeto_id,
+    porRever: !!d.por_rever, reembolsado: !!d.reembolsado_em, anos: d.anos_amortizacao == null ? null : num(d.anos_amortizacao),
+    descricao: [d.descricao, d.fornecedor_texto].filter(Boolean).join(' · '),
+  }));
+  const as: AtivoEx[] = (ativosDb ?? []).map((a) => {
+    const conf = ((a.amortizacao_confirmada ?? []) as { exercicio: number; valor: number }[]).find((c) => c.exercicio === ano);
+    return { id: a.id, descricao: a.descricao, valor: num(a.valor), vida: num(a.vida_anos), inicio: a.inicio, socio: a.suportado_por_socio, provisorio: !!a.provisorio,
+      acumuladaAnterior: a.acumulada_toc_inicial == null ? null : num(a.acumulada_toc_inicial), confirmada: conf ? num(conf.valor) : null, despesaId: a.despesa_id };
+  });
+  const listaOutros = (outros.data ?? []).map((o) => ({ ...o, valor: num(o.valor), projeto: (Array.isArray(o.projeto) ? o.projeto[0] : o.projeto) as { nome: string } | null }));
+  const outrosPeriodo = listaOutros.filter((o) => o.data <= fimPeriodo).reduce((a, o) => a + o.valor, 0);
+  const n = (k: string, d: number) => (p[k] === undefined || p[k] === null || Number.isNaN(Number(p[k])) ? d : Number(p[k]));
+  const taxas = { pme: n('irc_pme', 0.15), geral: n('irc_geral', 0.19), limitePme: n('irc_limite_pme', 50000), derrama: n('derrama', 0.015), pagamentosPorConta: Number(ppc?.valor ?? 0) || 0 };
+  const r = calcExercicio({ ano, ateMes, faturado: faturas.reduce((a, f) => a + num(f.base), 0), outrosProveitos: outrosPeriodo, fixas, despesas: ds, ativos: as, taxas });
+  return { ...r, taxas, outros: listaOutros, nomeSocios: nomeSocios?.nome ?? 'Pagamentos de sócios', fimPeriodo, nFaturas: faturas.length };
+}

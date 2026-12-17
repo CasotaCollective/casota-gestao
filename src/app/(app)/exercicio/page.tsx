@@ -1,0 +1,120 @@
+import { Fragment } from 'react';
+import Link from 'next/link';
+import { sessao, eSocio } from '@/lib/sessao';
+import { hojeLisboa } from '@/lib/datas';
+import { eur } from '@/lib/formato';
+import { carregarExercicio } from '@/lib/exercicio';
+import { OutrosProveitos } from './OutrosProveitos';
+
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const pct = (x: number) => `${String(Math.round(x * 10000) / 100).replace('.', ',')}%`;
+const dt = (s: string) => s.slice(0, 10).split('-').reverse().join('/');
+
+function Linha({ rot, v, menos, forte, sub, href }: { rot: React.ReactNode; v: number; menos?: boolean; forte?: boolean; sub?: React.ReactNode; href?: string }) {
+  return (
+    <tr style={forte ? { fontWeight: 700 } : undefined}>
+      <td>{href ? <Link href={href}>{rot}</Link> : rot}{sub && <div className="small muted" style={{ fontWeight: 400 }}>{sub}</div>}</td>
+      <td className="r n" style={forte ? { fontSize: 17 } : undefined}>{menos && v ? `− ${eur(v)}` : eur(v)}</td>
+    </tr>
+  );
+}
+
+export default async function Exercicio({ searchParams }: { searchParams: Promise<{ ano?: string; periodo?: string }> }) {
+  const sp = await searchParams;
+  const { sb, pessoa } = await sessao();
+  if (!eSocio(pessoa)) return <div className="card"><p className="muted">O resumo do exercício só está disponível para os sócios.</p></div>;
+  const hoje = hojeLisboa();
+  const anoAtual = Number(hoje.slice(0, 4)), mesAtual = Number(hoje.slice(5, 7));
+  const ano = Number(sp.ano) || anoAtual;
+  const corrente = ano === anoAtual;
+  const ateMes = corrente && sp.periodo !== 'ano' ? mesAtual : 12;
+  const [r, { data: projs }] = await Promise.all([
+    carregarExercicio(sb, ano, ateMes),
+    sb.from('projeto').select('id, nome').order('nome'),
+  ]);
+  const link = (o: Record<string, string>) => `/exercicio?${new URLSearchParams({ ano: String(ano), ...(sp.periodo ? { periodo: sp.periodo } : {}), ...o })}`;
+  const periodoTxt = ateMes < 12 ? `até ao fim de ${MESES[ateMes - 1]}` : 'ano completo';
+  const t = r.taxas;
+
+  return (
+    <>
+      <div className="cab">
+        <div><h1>Exercício {ano}</h1><div className="muted">Resultado de gestão, valores sem IVA · {periodoTxt}. É uma estimativa para decidir, não substitui as contas da contabilidade.</div></div>
+        <div className="chips">{[ano - 1, ano, ano + 1].map((a) => <Link key={a} className={`chip ${a === ano ? 'on' : ''}`} href={`/exercicio?ano=${a}`}>{a}</Link>)}</div>
+      </div>
+      {corrente && (
+        <div className="chips" style={{ marginBottom: 16 }}>
+          <Link className={`chip ${ateMes < 12 ? 'on' : ''}`} href={link({ periodo: 'ate' })}>Até ao fim de {MESES[mesAtual - 1]}</Link>
+          <Link className={`chip ${ateMes === 12 ? 'on' : ''}`} href={link({ periodo: 'ano' })}>Ano completo (fixas e amortizações do ano todo)</Link>
+        </div>
+      )}
+
+      {r.porRever.n > 0 && (
+        <div className="aviso warn small"><span><b>{r.porRever.n === 1 ? '1 despesa por rever' : `${r.porRever.n} despesas por rever`}</b> ({eur(r.porRever.valor)}) não {r.porRever.n === 1 ? 'entra' : 'entram'} nas contas até ser decidido o que fazer: {r.porRever.lista.map((d) => `${d.id} ${d.descricao ?? ''}`).join('; ')}.</span></div>
+      )}
+
+      <div className="stats">
+        <div className="card stat"><span className="muted small">Proveitos</span><b className="n">{eur(r.proveitos)}</b><span className="small muted">{r.nFaturas} faturas + outros proveitos</span></div>
+        <div className="card stat"><span className="muted small">Custos</span><b className="n">{eur(r.custos)}</b><span className="small muted">incluindo amortizações</span></div>
+        <div className="card stat"><span className="muted small">Resultado antes de IRC</span><b className={`n ${r.resultado < 0 ? 'erro' : ''}`}>{eur(r.resultado)}</b><span className="small muted">{r.proveitos ? `${pct(r.resultado / r.proveitos)} dos proveitos` : ''}</span></div>
+        <div className="card stat"><span className="muted small">Resultado líquido</span><b className={`n ${r.liquido < 0 ? 'erro' : 'ok'}`}>{eur(r.liquido)}</b><span className="small muted">depois de IRC e derrama</span></div>
+      </div>
+
+      <div className="grid g2" style={{ alignItems: 'start' }}>
+        <section className="card tabela">
+          <h2>Resultado do exercício</h2>
+          <table><tbody>
+            <Linha rot="Faturado" v={r.faturado} href={`/faturacao?ano=${ano}`} sub="Faturas do TOConline (SAF-T), já com as notas de crédito; sem documentos anulados" />
+            <Linha rot="Outros proveitos" v={r.outrosProveitos} sub="Apoios, subsídios e outros que não vêm no SAF-T (em baixo)" />
+            <Linha rot="Despesas fixas e pessoal" v={r.fixas} menos href={`/fixas?ano=${ano}`} sub="Inclui a Segurança Social patronal" />
+            <Linha rot="Despesas gerais" v={r.gerais} menos href={`/despesas?ano=${ano}&projeto=geral`} sub="Pagas pela Casota, sem projeto" />
+            <Linha rot="Despesas de projetos" v={r.projetos} menos href={`/despesas?ano=${ano}`} sub="Pagas pela Casota e adiantamentos" />
+            <Linha rot={`${r.nomeSocios} · despesas pagas pelos sócios`} v={r.socios} menos href={`/despesas?ano=${ano}&tipo=suportado_por_socio`} />
+            <Linha rot="Amortizações" v={r.amortizacoes} menos sub="Cada bem a partir do mês da compra (regra da contabilidade)" />
+            <Linha rot="Resultado antes de IRC" v={r.resultado} forte />
+            <Linha rot={`IRC · ${pct(t.pme)} até ${eur(t.limitePme).replace(',00', '')}`} v={r.irc.pme} menos />
+            <Linha rot={`IRC · ${pct(t.geral)} no excedente`} v={r.irc.excedente} menos />
+            <Linha rot={`Derrama municipal · ${pct(t.derrama)}`} v={r.irc.derrama} menos />
+            <Linha rot="Resultado líquido" v={r.liquido} forte />
+          </tbody></table>
+          <p className="small muted" style={{ marginBottom: 0 }}>
+            IRC estimado {eur(r.irc.total)}{t.pagamentosPorConta ? <> · pagamentos por conta já feitos {eur(t.pagamentosPorConta)} · saldo estimado a pagar <b>{eur(r.irc.aPagar)}</b></> : null}.
+            As taxas e os pagamentos por conta mudam-se na <Link href={`/configuracao?ano=${ano}`}>Configuração</Link>. Não inclui tributações autónomas nem benefícios fiscais.
+          </p>
+        </section>
+
+        <div className="grid">
+          <section className="card">
+            <h2>Investimento {ano}</h2>
+            <div className="orc-res">
+              <span>Pago pela Casota</span><b className="n">{eur(r.investimento.casota)}</b>
+              <span>Suportado pelos sócios</span><b className="n">{eur(r.investimento.socios)}</b>
+              <span className="sep">Total</span><b className="n sep">{eur(r.investimento.total)}</b>
+            </div>
+            <p className="small muted" style={{ marginBottom: 0 }}>A compra não entra no resultado; só a amortização.</p>
+          </section>
+          <section className="card">
+            <h2>Amortizações por ano de compra</h2>
+            <div className="orc-res">
+              {r.porAnoCompra.map(([k, v]) => <Fragment key={k}><span>{k === 'provisórios' ? 'Provisórios (por confirmar com a contabilidade)' : `Bens comprados em ${k}`}</span><b className="n">{eur(v)}</b></Fragment>)}
+            </div>
+            <details style={{ marginTop: 10 }}><summary className="small" style={{ cursor: 'pointer' }}>Ver os {r.bens.length} bens</summary>
+              <table className="small" style={{ marginTop: 8 }}><tbody>
+                {r.bens.map((b) => <tr key={b.id}><td>{b.descricao}{b.provisorio && <span className="tag warn" style={{ marginLeft: 6 }}>provisório</span>}<div className="muted">{dt(b.inicio)} · {eur(b.valor)} · {String(b.vida).replace('.', ',')} {b.vida === 1 ? 'ano' : 'anos'}</div></td><td className="r n">{eur(b.amortizacao)}</td></tr>)}
+              </tbody></table>
+            </details>
+          </section>
+          {r.adiantamentos.n > 0 && (
+            <section className="card small"><b>Adiantamentos por reembolsar:</b> {r.adiantamentos.n} ({eur(r.adiantamentos.valor)}). Já contam como custo. <Link href={`/despesas?ano=${ano}&tipo=adiantamento`}>Ver</Link></section>
+          )}
+        </div>
+      </div>
+
+      <section className="card tabela" style={{ marginTop: 16 }}>
+        <h2>Outros proveitos {ano}</h2>
+        <p className="small muted" style={{ marginTop: 0 }}>Apoios, subsídios, isenções, prémios e outros rendimentos que não são faturados no TOConline. As faturas que não são de projetos (ex.: donativos faturados) classificam-se na Faturação como «Outro proveito» e já estão no faturado.</p>
+        <OutrosProveitos ano={ano} lista={r.outros} projetos={(projs ?? []) as { id: string; nome: string }[]} hoje={hoje} />
+      </section>
+    </>
+  );
+}
