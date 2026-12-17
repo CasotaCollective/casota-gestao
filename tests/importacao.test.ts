@@ -25,8 +25,10 @@ describe.runIf(temDados)('importação de 2026 (base igual à de produção: mig
       await db.exec(f('importacao/1_horas_2026.sql'));
       await db.exec(f('importacao/2_despesas_2026.sql'));
       await db.exec(f('importacao/3_orcamentos_ativos_2026.sql'));
+      if (existsSync(new URL('../supabase/importacao/5_despesas_fixas_2026.sql', import.meta.url))) await db.exec(f('importacao/5_despesas_fixas_2026.sql'));
     }
     const um = async (sql: string) => Object.values((await db.query<Record<string, unknown>>(sql)).rows[0])[0];
+    expect(Number(await um(`select count(*) from despesa_fixa`))).toBeGreaterThan(30);
     const horasExcel = excel.horas.filter((h: any) => h.horas > 0).reduce((a: number, h: any) => a + h.horas, 0);
     expect(Number(await um(`select sum(horas) from registo_horas where origem = 'migracao_2026'`))).toBeCloseTo(horasExcel, 2);
     const pagas = excel.horas.filter((h: any) => h.horas < 0 && /banco/i.test(h.projeto ?? '')).reduce((a: number, h: any) => a - h.horas, 0);

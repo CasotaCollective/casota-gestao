@@ -2,9 +2,10 @@ import Link from 'next/link';
 import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa, curta } from '@/lib/datas';
 import { eur, num } from '@/lib/formato';
+import { todos } from '@/lib/todos';
 import { ScanToggle, MarcarPago, CopiarIban, DecidirInvestimento } from './Acoes';
 
-type SP = Promise<{ ano?: string; projeto?: string; mes?: string; tipo?: string; scan?: string; ok?: string }>;
+type SP = Promise<{ ano?: string; projeto?: string; mes?: string; tipo?: string; scan?: string; ok?: string; q?: string }>;
 const um = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
 const TIPOS: Record<string, string> = { pago_pela_casota: 'Pago pela Casota', por_pagar: 'Por pagar', adiantamento: 'Adiantamento', suportado_por_socio: 'Pagamento de sócio' };
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -16,18 +17,22 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
   const socio = eSocio(pessoa);
   const ano = Number(sp.ano) || Number(hojeLisboa().slice(0, 4));
 
-  let q = sb.from('despesa')
+  const busca = (sp.q ?? '').replace(/[,()%*\\]/g, ' ').trim();
+  const filtrar = () => { let q = sb.from('despesa')
     .select('id, data, descricao, fornecedor_texto, total, custo_liquido, categoria, tipo, tratamento, anos_amortizacao, projeto_id, scan_bizdocs, possivel_investimento, reembolsado_em, pago_em, criado_por, projeto(nome), pago:pessoa!despesa_pago_por_pessoa_fkey(nome), externo:pessoa_externa(nome, iban)')
     .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).order('data', { ascending: false }).order('id', { ascending: false });
   if (sp.projeto === 'geral') q = q.is('projeto_id', null).neq('tipo', 'suportado_por_socio');
   else if (sp.projeto) q = q.eq('projeto_id', sp.projeto);
   if (sp.tipo && TIPOS[sp.tipo]) q = q.eq('tipo', sp.tipo);
+  if (busca) q = q.or(['descricao', 'fornecedor_texto', 'observacoes', 'categoria', 'subcategoria', 'id'].map((c) => `${c}.ilike.%${busca}%`).join(','));
   if (sp.scan === 'pendente') q = q.eq('scan_bizdocs', false);
   if (sp.scan === 'investimento') q = q.eq('possivel_investimento', true);
   if (sp.mes && /^\d{2}$/.test(sp.mes)) q = q.gte('data', `${ano}-${sp.mes}-01`).lt('data', Number(sp.mes) === 12 ? `${ano + 1}-01-01` : `${ano}-${String(Number(sp.mes) + 1).padStart(2, '0')}-01`);
+  return q; };
 
-  const [{ data: despesas, error }, { count: pendentes }, { data: projetos }, { data: atalho }, { data: nomeSocios }, { count: porDecidir }] = await Promise.all([
-    q,
+  const falha: { message?: string } = {};
+  const [despesas, { count: pendentes }, { data: projetos }, { data: atalho }, { data: nomeSocios }, { count: porDecidir }] = await Promise.all([
+    todos((de, ate) => filtrar().range(de, ate)).catch((e: Error) => { falha.message = e.message; return []; }),
     sb.from('despesa').select('id', { count: 'exact', head: true }).eq('scan_bizdocs', false),
     sb.from('projeto').select('id, nome').order('nome'),
     sb.from('parametro').select('valor').eq('chave', 'bizdocs_url').order('exercicio', { ascending: false }).limit(1).maybeSingle(),
@@ -39,7 +44,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
   const liquido = lista.reduce((a, d) => a + num(d.custo_liquido), 0);
   const bizdocs = typeof atalho?.valor === 'string' ? atalho.valor : null;
   const filtro = (o: Record<string, string | undefined>) => {
-    const p = new URLSearchParams(Object.entries({ ano: sp.ano, projeto: sp.projeto, mes: sp.mes, tipo: sp.tipo, scan: sp.scan, ...o }).filter(([, v]) => v) as [string, string][]);
+    const p = new URLSearchParams(Object.entries({ ano: sp.ano, projeto: sp.projeto, mes: sp.mes, tipo: sp.tipo, scan: sp.scan, q: sp.q, ...o }).filter(([, v]) => v) as [string, string][]);
     return `/despesas?${p}`;
   };
   const nomeProjeto = sp.projeto === 'geral' ? 'Despesas gerais' : (projetos ?? []).find((p) => p.id === sp.projeto)?.nome;
@@ -63,11 +68,13 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
       )}
       {sp.ok && <div className="aviso good">Despesa {sp.ok} lançada.</div>}
       <div className="cab">
-        <div><h1>Despesas {ano}</h1><div className="muted">{nomeProjeto ?? (socio ? 'Todas as despesas' : 'Despesas de projetos')}</div></div>
+        <div><h1>Despesas {ano}</h1><div className="muted">{busca ? `Resultados para «${busca}» · ` : ''}{nomeProjeto ?? (socio ? 'Todas as despesas' : 'Despesas de projetos')}</div></div>
         <Link className="btn pri" href="/despesas/nova">+ Lançar despesa</Link>
       </div>
 
       <form className="card form" style={{ marginBottom: 16 }} action="/despesas">
+        <div className="campo"><span className="rot">Procurar (fornecedor, descrição, categoria, observações ou n.º)</span>
+          <input name="q" defaultValue={sp.q ?? ''} placeholder="ex.: Pingo Doce, gasóleo, MIG-0123…" /></div>
         <div className="lin">
           <label>Ano<select name="ano" defaultValue={String(ano)}>{[ano + 1, ano, ano - 1].map((a) => <option key={a}>{a}</option>)}</select></label>
           <label>Projeto
@@ -89,7 +96,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
         <div className="card stat"><span className="muted small">Custo líquido</span><b className="n">{eur(liquido)}</b><span className="small muted">depois do IVA dedutível</span></div>
       </div>
 
-      {error && <p className="erro">{error.message}</p>}
+      {falha.message && <p className="erro">{falha.message}</p>}
       <div className="card tabela">
         {!lista.length ? <p className="muted">Sem despesas para estes filtros.</p> : (
           <table>

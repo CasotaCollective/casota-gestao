@@ -37,6 +37,8 @@ beforeAll(async () => {
   await db.exec(mig('0012_banco_ofertas.sql'));
   await db.exec(mig('0013_banco_privado.sql'));
   await db.exec(mig('0014_fecho_faturacao.sql'));
+  await db.exec(mig('0015_agregados.sql'));
+  await db.exec(mig('0016_despesas_fixas.sql'));
   await db.exec(`
     insert into pessoa (id, nome, perfil, auth_user_id) values
       (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');
@@ -302,5 +304,24 @@ describe.runIf(existsSync(saft))('faturação: importar SAF-T', () => {
     expect(Number(Object.values((await db.query(`select sum(base) from fatura where not anulada`)).rows[0] as object)[0])).toBeCloseTo(407849.08, 2);
     expect(Number(Object.values((await db.query(`select count(*) from cliente where saft_id is not null`)).rows[0] as object)[0])).toBe(30);
     await como(SOCIO, `select * from public.sugestoes_faturas()`);   // corre sem erros
+  });
+});
+
+describe('somas na base de dados', () => {
+  it('horas por dia e agrupadas respeitam o perfil', async () => {
+    const adriana = (await db.query<{ id: string }>(`select id from pessoa where nome='Adriana'`)).rows[0].id;
+    const d = await como(COLAB, `select * from public.horas_por_dia($1, '2027-01-01', '2027-12-31')`, [adriana]);
+    expect(d.rows.length).toBeGreaterThan(0);
+    const g = await como(COLAB, `select * from public.horas_agrupadas('2027-01-01', '2027-12-31')`);
+    const s = await como(SOCIO, `select * from public.horas_agrupadas('2027-01-01', '2027-12-31')`);
+    expect(s.rows.length).toBeGreaterThanOrEqual(g.rows.length);
+  });
+});
+
+describe('despesas fixas', () => {
+  it('só os sócios veem e mexem', async () => {
+    await como(SOCIO, `insert into despesa_fixa (grupo, categoria, descricao, periodicidade, valor, inicio) values ('estrutura', 'Seguros', 'Seguro teste', 'anual', 100, '2027-03-01')`);
+    expect((await como(COLAB, `select * from despesa_fixa`)).rows.length).toBe(0);
+    expect((await como(SOCIO, `select * from despesa_fixa`)).rows.length).toBe(1);
   });
 });

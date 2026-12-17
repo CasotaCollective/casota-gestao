@@ -2,9 +2,10 @@ import Link from 'next/link';
 import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa } from '@/lib/datas';
 import { eur, h, num } from '@/lib/formato';
-import { REGRAS_2027 } from '@/domain/horas';
+import { regrasHoras } from '@/lib/regras';
 import { calcularFecho, PRIMEIRO_MES_APP } from './calculo';
 import { LinhaFecho } from './LinhaFecho';
+import { ResumoPagamento } from './Resumo';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const somarMes = (m: string, k: number) => { const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + k, 1)); return d.toISOString().slice(0, 7); };
@@ -16,6 +17,7 @@ export default async function Fecho({ searchParams }: { searchParams: Promise<{ 
   const pedido = /^\d{4}-\d{2}$/.test(sp.mes ?? '') ? sp.mes! : somarMes(hojeLisboa().slice(0, 7), -1);
   const mes = sp.mes ? pedido : pedido < PRIMEIRO_MES_APP ? PRIMEIRO_MES_APP : pedido;
   const doExcel = mes < PRIMEIRO_MES_APP;
+  const REGRAS_2027 = await regrasHoras(sb, Number(mes.slice(0, 4)));
   const [{ data: pessoas }, { data: fechos }] = await Promise.all([
     sb.from('pessoa').select('id, nome').eq('ativo', true).order('nome'),
     sb.from('fecho_mensal').select('*').eq('mes', `${mes}-01`),
@@ -54,6 +56,14 @@ export default async function Fecho({ searchParams }: { searchParams: Promise<{ 
         </table>
         <p className="small muted" style={{ marginBottom: 0 }}>Total a pagar dos meses fechados: <b className="n">{eur(total)}</b>. Quem goza as horas fica com elas no banco. As horas pagas saem do banco no último dia do mês.</p>
       </div>
+      <ResumoPagamento titulo={`Pagamento de horas · ${MESES[Number(m) - 1]} ${a}`}
+        linhas={linhas.filter((l) => l.fechado && num(l.fechado.total_a_pagar) > 0).map(({ p, fechado }) => {
+          const hp = num(fechado!.horas_pagas), fds = num(fechado!.horas_fim_semana);
+          const partes = [hp ? `${String(hp).replace('.', ',')} h acima do limite × ${String(num(fechado!.valor_hora_pago)).replace('.', ',')} € = ${eur(num(fechado!.valor_horas))}` : '',
+            fds ? `${String(fds).replace('.', ',')} h ao fim de semana × ${String(num(fechado!.valor_hora_fds)).replace('.', ',')} € = ${eur(num(fechado!.suplemento_fds))}` : ''].filter(Boolean);
+          return { nome: p.nome, texto: partes.join(' + '), total: eur(num(fechado!.total_a_pagar)) };
+        })}
+        total={eur(total)} porFechar={doExcel ? [] : linhas.filter((l) => !l.fechado).map((l) => l.p.nome)} />
       <p className="small muted">Extra semanal = horas de cada semana acima das {REGRAS_2027.horasSemana} h (fim de semana incluído). O banco conta só as semanas já fechadas. Horas: {h(REGRAS_2027.horasSemana)} por semana.</p>
     </>
   );

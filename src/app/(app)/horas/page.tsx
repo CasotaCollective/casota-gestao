@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa, segundaDe, somarDias, diasDaSemana, nomeDia, curta, comAno, eFds, valida } from '@/lib/datas';
 import { h, num } from '@/lib/formato';
-import { bancoDeHoras, REGRAS_2027 } from '@/domain/horas';
+import { bancoDeHoras } from '@/domain/horas';
+import { regrasHoras } from '@/lib/regras';
 import { RegistoForm } from './RegistoForm';
 import { Bloco } from './Bloco';
 import { BancoHoras, type Movimento } from './BancoHoras';
@@ -22,6 +23,7 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
   const quemId = socio && sp.pessoa ? sp.pessoa : pessoa.id;
   const daEquipa = socio && sp.vista === 'equipa';
   const ano = Number(seg.slice(0, 4));
+  const REGRAS = await regrasHoras(sb, ano);
   const link = (o: Record<string, string | undefined>) => {
     const p = new URLSearchParams(Object.entries({ semana: seg, pessoa: sp.pessoa, vista: sp.vista, ...o }).filter(([, v]) => v) as [string, string][]);
     return `/horas?${p}`;
@@ -55,6 +57,7 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
             ))}
           </div>
         )}
+        <Link className="btn sm" href="/horas/analise">Pesquisar / por projeto</Link>
         {socio && <Link className="btn sm" href="/horas/fecho">Fecho do mês</Link>}
         <Link className="btn sm" href={link({ semana: somarDias(seg, -7) })}>‹ Anterior</Link>
         {seg !== segundaDe(hoje) && <Link className="btn sm" href={link({ semana: undefined })}>Esta semana</Link>}
@@ -64,17 +67,17 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
   );
 
   if (daEquipa) {
-    const { data: regs } = await sb.from('registo_horas').select('pessoa_id, data, horas').gte('data', seg).lte('data', dom);
+    const { data: regs } = await sb.from('registo_horas').select('pessoa_id, data, horas').gte('data', seg).lte('data', dom).limit(5000);
     const tot = (pid: string, dia?: string) => (regs ?? []).filter((r) => r.pessoa_id === pid && (!dia || r.data === dia)).reduce((a, r) => a + num(r.horas), 0);
     return (
       <>
         {cabecalho}
         <div className="card tabela">
           <table>
-            <thead><tr><th>Pessoa</th>{dias.map((d) => <th key={d} className="r">{nomeDia(d).slice(0, 3)} {curta(d)}</th>)}<th className="r">Total</th><th className="r">vs {REGRAS_2027.horasSemana} h</th></tr></thead>
+            <thead><tr><th>Pessoa</th>{dias.map((d) => <th key={d} className="r">{nomeDia(d).slice(0, 3)} {curta(d)}</th>)}<th className="r">Total</th><th className="r">vs {REGRAS.horasSemana} h</th></tr></thead>
             <tbody>
               {(pessoas ?? []).map((p) => {
-                const t = tot(p.id); const dif = t - REGRAS_2027.horasSemana;
+                const t = tot(p.id); const dif = t - REGRAS.horasSemana;
                 return (
                   <tr key={p.id}>
                     <td><Link href={link({ vista: undefined, pessoa: p.id === pessoa.id ? undefined : p.id })}>{p.nome}</Link></td>
@@ -87,7 +90,7 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
             </tbody>
           </table>
         </div>
-        <p className="muted small">A diferença para as {REGRAS_2027.horasSemana} h só entra no banco de horas quando a semana termina.</p>
+        <p className="muted small">A diferença para as {REGRAS.horasSemana} h só entra no banco de horas quando a semana termina.</p>
       </>
     );
   }
@@ -95,7 +98,7 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
   const [{ data: regs }, { data: doAno }, { data: movs }, { data: ofertas }, { data: descontosPrivados }] = await Promise.all([
     sb.from('registo_horas').select('id, data, horas, fase, tarefa, projeto_id, atividade_id, projeto(nome), atividade_interna(nome)')
       .eq('pessoa_id', quemId).gte('data', seg).lte('data', dom).order('data').order('id'),
-    sb.from('registo_horas').select('data, horas').eq('pessoa_id', quemId).gte('data', `${ano - 1}-12-25`).lte('data', `${ano + 1}-01-07`),
+    sb.rpc('horas_por_dia', { p_pessoa: quemId, p_de: `${ano - 1}-12-25`, p_ate: `${ano + 1}-01-07` }),
     sb.from('movimento_banco').select('id, data, horas, tipo, nota').eq('pessoa_id', quemId).gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`),
     sb.from('horas_oferecidas').select('id, data, horas, motivo, projeto(nome)').eq('pessoa_id', quemId).gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`),
     socio ? Promise.resolve({ data: null }) : sb.rpc('banco_descontos', { p_pessoa: quemId, p_ano: ano }),
@@ -109,12 +112,12 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
     atividade: !!r.atividade_id, nome: r.projeto_id ? nomeDe(r.projeto) : nomeDe(r.atividade_interna),
   }));
   const totalSemana = blocos.reduce((a, b) => a + b.horas, 0);
-  const pct = Math.min(100, (totalSemana / REGRAS_2027.horasSemana) * 100);
+  const pct = Math.min(100, (totalSemana / REGRAS.horasSemana) * 100);
   const fechada = dom < hoje;
-  const banco = bancoDeHoras((doAno ?? []).map((r) => ({ pessoa: quemId, data: r.data, horas: num(r.horas) })),
+  const banco = bancoDeHoras(((doAno ?? []) as { data: string; horas: number }[]).map((r) => ({ pessoa: quemId, data: r.data, horas: num(r.horas) })),
     socio ? movimentos.map((m) => ({ pessoa: quemId, data: m.data, horas: m.horas, tipo: m.tipo }))
       : [{ pessoa: quemId, data: `${ano}-01-01`, horas: num(descontosPrivados), tipo: 'acerto' as const }],   // a colaboradora só vê o total
-    quemId, ano, hoje);
+    quemId, ano, hoje, REGRAS);
   const proprio = quemId === pessoa.id;
   const dataInicial = hoje >= seg && hoje <= dom ? hoje : seg;
 
@@ -123,12 +126,12 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
       {cabecalho}
       <div className="stats">
         <div className="card stat"><span className="muted small">{proprio ? 'Esta semana' : `Semana de ${quem.nome.split(' ')[0]}`}</span><b className="n">{h(totalSemana)}</b>
-          <div className={`barra ${totalSemana > REGRAS_2027.horasSemana ? 'mais' : totalSemana === REGRAS_2027.horasSemana ? 'ok' : ''}`}><i style={{ width: `${pct}%` }} /></div>
-          <span className="small muted">de {REGRAS_2027.horasSemana} h{fechada ? ` · saldo ${totalSemana - REGRAS_2027.horasSemana > 0 ? '+' : ''}${String(totalSemana - REGRAS_2027.horasSemana).replace('.', ',')} h` : ' · semana em curso'}</span>
+          <div className={`barra ${totalSemana > REGRAS.horasSemana ? 'mais' : totalSemana === REGRAS.horasSemana ? 'ok' : ''}`}><i style={{ width: `${pct}%` }} /></div>
+          <span className="small muted">de {REGRAS.horasSemana} h{fechada ? ` · saldo ${totalSemana - REGRAS.horasSemana > 0 ? '+' : ''}${String(totalSemana - REGRAS.horasSemana).replace('.', ',')} h` : ' · semana em curso'}</span>
         </div>
         <BancoHoras ano={ano} saldo={banco.saldo} semanas={banco.semanas.reduce((x, w) => x + w.saldo, 0)} nSemanas={banco.semanas.length}
           movimentos={movimentos} socio={socio} pessoaId={quemId} pessoaNome={quem.nome} projetos={opcoes} hoje={hoje}
-          limite={REGRAS_2027.limiteBanco} valorHora={REGRAS_2027.valorHoraAcimaLimite} />
+          limite={REGRAS.limiteBanco} valorHora={REGRAS.valorHoraAcimaLimite} />
       </div>
       <div className="grid g2">
         <div className="card">

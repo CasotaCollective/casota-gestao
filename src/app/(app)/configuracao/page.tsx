@@ -1,0 +1,76 @@
+import Link from 'next/link';
+import { sessao, eSocio } from '@/lib/sessao';
+import { hojeLisboa } from '@/lib/datas';
+import { parametros } from '@/lib/regras';
+import { Parametros, TextoParametro, CustoHora, NomeSocios, Pessoa, Categoria } from './Formularios';
+
+const fmt = (x: unknown, pct = false) => (x === undefined || x === null ? '' : String(pct ? Math.round(Number(x) * 10000) / 100 : x).replace('.', ','));
+
+export default async function Configuracao({ searchParams }: { searchParams: Promise<{ ano?: string }> }) {
+  const sp = await searchParams;
+  const { sb, pessoa } = await sessao();
+  if (!eSocio(pessoa)) return <div className="card"><p className="muted">A configuração só está disponível para os sócios.</p></div>;
+  const hoje = hojeLisboa();
+  const ano = Number(sp.ano) || Math.max(2027, Number(hoje.slice(0, 4)));
+  const [p, { data: custos }, { data: pessoas }, { data: nomes }, { data: cats }, glob] = await Promise.all([
+    parametros(sb, ano),
+    sb.from('custo_hora').select('pessoa_id, valor, inicio, fim').order('inicio'),
+    sb.from('pessoa').select('id, nome, email, perfil, ativo').order('nome'),
+    sb.from('pagamentos_socios_nome').select('exercicio, nome').order('exercicio'),
+    sb.from('categoria_despesa').select('nome, ativa').order('ordem').order('nome'),
+    parametros(sb, 0),
+  ]);
+  const custoAtual = (pid: string | null) => {
+    const c = (custos ?? []).filter((x) => (pid ? x.pessoa_id === pid : !x.pessoa_id) && x.inicio <= hoje && (!x.fim || x.fim >= hoje)).at(-1)
+      ?? (custos ?? []).filter((x) => (pid ? x.pessoa_id === pid : !x.pessoa_id)).at(-1);
+    return c ? `${String(c.valor).replace('.', ',')} €/h desde ${c.inicio.split('-').reverse().join('/')}` : '—';
+  };
+  return (
+    <>
+      <div className="cab">
+        <div><h1>Configuração</h1><div className="muted">Valores usados nas contas da app. Mudam a partir do ano escolhido; os anos anteriores ficam como estavam.</div></div>
+        <div className="chips">{[ano - 1, ano, ano + 1].map((a) => <Link key={a} className={`chip ${a === ano ? 'on' : ''}`} href={`/configuracao?ano=${a}`}>{a}</Link>)}</div>
+      </div>
+      <div className="grid" style={{ gap: 16 }}>
+        <section className="card">
+          <h2>Horas e pagamentos · {ano}</h2>
+          <Parametros ano={ano} inicial={{ horas_semana: fmt(p.horas_semana), limite_banco: fmt(p.limite_banco), valor_hora_acima_limite: fmt(p.valor_hora_acima_limite), valor_hora_fds: fmt(p.valor_hora_fds) }}
+            campos={[{ chave: 'horas_semana', rotulo: 'Horas por semana' }, { chave: 'limite_banco', rotulo: 'Limite do banco antes de pagar (h)' },
+              { chave: 'valor_hora_acima_limite', rotulo: '€ por hora acima do limite' }, { chave: 'valor_hora_fds', rotulo: '€ por hora ao fim de semana' }]} />
+          <p className="small muted" style={{ marginBottom: 0 }}>Usados no banco de horas e no fecho do mês. Os pagamentos de horas não entram no resumo financeiro.</p>
+        </section>
+        <section className="card">
+          <h2>Custo/hora</h2>
+          <p className="small muted" style={{ marginTop: 0 }}>O custo/hora geral entra nas margens dos orçamentos novos (cada versão guarda o seu). O de cada pessoa serve para o custo real das horas nos projetos.</p>
+          <CustoHora pessoaId={null} rotulo="Geral (orçamentos)" atual={custoAtual(null)} hoje={hoje} />
+          {(pessoas ?? []).filter((x) => x.ativo).map((x) => <CustoHora key={x.id} pessoaId={x.id} rotulo={x.nome} atual={custoAtual(x.id)} hoje={hoje} />)}
+        </section>
+        <section className="card">
+          <h2>Orçamentos e pessoal · {ano}</h2>
+          <Parametros ano={ano} inicial={{ iva: fmt(p.iva, true), taxa_ss_patronal: fmt(p.taxa_ss_patronal ?? 0.2375, true) }}
+            campos={[{ chave: 'iva', rotulo: 'IVA por defeito nos orçamentos (%)', pct: true }, { chave: 'taxa_ss_patronal', rotulo: 'Segurança Social patronal (%)', pct: true }]} />
+        </section>
+        <section className="card">
+          <h2>Pagamentos de sócios</h2>
+          <p className="small muted" style={{ marginTop: 0 }}>Nome do ano para as despesas pagas por sócios com o NIF da Casota. {(nomes ?? []).map((x) => `${x.exercicio}: ${x.nome}`).join(' · ')}</p>
+          <NomeSocios ano={ano} inicial={(nomes ?? []).find((x) => x.exercicio === ano)?.nome ?? ''} />
+        </section>
+        <section className="card">
+          <h2>Despesas</h2>
+          <TextoParametro ano={0} chave="bizdocs_url" inicial={typeof glob.bizdocs_url === 'string' ? glob.bizdocs_url : ''} rotulo="Atalho do BizDocs (endereço onde entram para enviar os scans)" placeholder="https://…" />
+          <div style={{ marginTop: 14 }}><div className="small muted" style={{ marginBottom: 6 }}>Categorias de despesa (clicar para esconder ou mostrar na lista ao lançar)</div>
+            <div className="chips">{(cats ?? []).map((c) => <Categoria key={c.nome} nome={c.nome} ativa={c.ativa} />)}</div></div>
+        </section>
+        <section className="card tabela">
+          <h2>Pessoas e perfis</h2>
+          <table><thead><tr><th>Nome</th><th>Email (entrada na app)</th><th>Perfil</th><th>Estado</th><th /></tr></thead>
+            <tbody>
+              {(pessoas ?? []).map((x) => <Pessoa key={x.id} p={{ id: x.id, nome: x.nome, email: x.email ?? '', perfil: x.perfil, ativo: x.ativo }} />)}
+              <Pessoa p={{ nome: '', email: '', perfil: 'colaboradora', ativo: true }} />
+            </tbody></table>
+          <p className="small muted" style={{ marginBottom: 0 }}>Uma pessoa nova entra com o email indicado; o perfil decide o que vê. Tirar «ativa» esconde-a das listas sem apagar o histórico.</p>
+        </section>
+      </div>
+    </>
+  );
+}
