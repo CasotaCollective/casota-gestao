@@ -13,7 +13,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
     <>
       <header className="topo"><div className="in">
         <Link href="/" className="marca">Casota <span>· Gestão</span></Link>
-        {pessoa && <Nav pendentes={pendentes} socio={eSocio(pessoa)} />}
+        {pessoa && <Nav pendentes={pendentes} socio={eSocio(pessoa)} producao={['socio', 'colaboradora', 'producao'].includes(pessoa.perfil)} />}
         <div className="quem" style={{ marginLeft: 'auto' }}>
           <span>{pessoa?.nome ?? user.email}</span>
           <form action="/sair" method="post"><button className="btn sm">Sair</button></form>

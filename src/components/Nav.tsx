@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 
-export function Nav({ pendentes, socio }: { pendentes: number; socio: boolean }) {
+export function Nav({ pendentes, socio, producao }: { pendentes: number; socio: boolean; producao: boolean }) {
   const p = usePathname();
   const ref = useRef<HTMLElement>(null);
   // no telemóvel o menu desliza: mostra sempre a página em que se está
@@ -12,9 +12,9 @@ export function Nav({ pendentes, socio }: { pendentes: number; socio: boolean })
     <Link href={href} className={p.startsWith(href) ? 'on' : ''}>{nome}{extra}</Link>;
   return (
     <nav className="nav" ref={ref}>
-      {socio && <Link href="/" className={p === '/' ? 'on' : ''}>Início</Link>}
       {item('/horas', 'Horas')}
       {socio && item('/projetos', 'Projetos')}
+      {producao && item('/producao', 'Produção')}
       {socio && item('/orcamentos', 'Orçamentos')}
       {socio && item('/faturacao', 'Faturação')}
       {item('/despesas', 'Despesas', pendentes > 0 ? <span className="tag warn" style={{ marginLeft: 6 }} title="Despesas sem scan no BizDocs">{pendentes}</span> : null)}

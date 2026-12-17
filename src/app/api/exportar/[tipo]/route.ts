@@ -62,6 +62,18 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
         r.fase as string, num(r.horas), r.tarefa as string]) }]);
   }
 
+  if (tipo === 'shotlist') {
+    if (!['socio', 'colaboradora', 'producao'].includes(pessoa.perfil)) return new Response('Sem acesso à produção.', { status: 403 });
+    const [{ data: shots }, { data: p }] = await Promise.all([
+      sb.from('shot').select('*').eq('projeto_id', sp.projeto ?? '').order('ordem').order('numero'),
+      sb.from('projeto').select('nome').eq('id', sp.projeto ?? '').maybeSingle(),
+    ]);
+    return respostaXlsx(`Shotlist ${p?.nome ?? ''}.xlsx`, [{ nome: 'Shotlist', colunas: [
+      { titulo: 'Cena', largura: 30 }, { titulo: 'Shot n.º', tipo: 'numero', largura: 9 }, { titulo: 'INT/EXT', largura: 9 }, { titulo: 'Localização' }, { titulo: 'Altura do dia' }, { titulo: 'Tipo de plano' },
+      { titulo: 'Ângulo de câmara' }, { titulo: 'Movimento de câmara' }, { titulo: 'Áudio' }, { titulo: 'Personagens' }, { titulo: 'Descrição', largura: 50 }, { titulo: 'Notas', largura: 30 }, { titulo: 'Filmado', largura: 9 }],
+      linhas: (shots ?? []).map((x) => [x.cena, x.numero, x.int_ext, x.local, x.altura_dia, x.tipo_plano, x.angulo, x.movimento, x.audio, x.personagens, x.descricao, x.notas, x.filmado ? 'Sim' : '']) }]);
+  }
+
   if (!socio) return new Response('Só os sócios podem exportar isto.', { status: 403 });
 
   if (tipo === 'faturacao') {

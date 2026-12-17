@@ -43,6 +43,7 @@ beforeAll(async () => {
   await db.exec(mig('0018_projetos_exercicio.sql'));
   await db.exec(mig('0019_categorias_permutas_ss.sql'));
   await db.exec(mig('0020_ativos_contabilidade.sql'));
+  await db.exec(mig('0021_producao.sql'));
   await db.exec(`
     insert into pessoa (id, nome, perfil, auth_user_id) values
       (gen_random_uuid(), 'Miguel', 'socio', '${SOCIO}'), (gen_random_uuid(), 'Adriana', 'colaboradora', '${COLAB}');
