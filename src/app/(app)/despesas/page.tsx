@@ -116,7 +116,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
                     <td><b>{d.descricao}</b><div className="small muted">{[d.fornecedor_texto, d.categoria].filter(Boolean).join(' · ')}</div>
                       {d.tratamento === 'investimento' && <span className="tag acc">Investimento · {d.anos_amortizacao} anos</span>}
                       {d.por_rever && <span className="tag warn" title="Fica registada mas não entra nas contas até ser decidido o que fazer">Por rever · não conta</span>}
-                      {d.compensa_projeto_id && <span className="tag acc" title="Paga em trabalho para outro projeto: custo deste projeto, receita do outro; não muda o resultado do exercício">Permuta</span>}
+                      {d.compensa_projeto_id && <span className="tag acc" title="Custo deste projeto que não foi pago: o valor ficou na Casota para outro projeto (receita desse); não muda o resultado do exercício">Não paga · ficou para outro projeto</span>}
                       {d.possivel_investimento && (socio ? <DecidirInvestimento id={d.id} /> : <span className="tag warn">Assinalada como possível investimento</span>)}</td>
                     <td className="small">{d.tipo === 'suportado_por_socio' ? <>{nomeSocios?.nome ?? 'Pagamentos de sócios'}<div className="muted">pago por {pago?.nome}</div></> : proj ? <Link href={filtro({ projeto: d.projeto_id! })}>{proj.nome}</Link> : <span className="muted">Despesa geral</span>}</td>
                     <td className="r n">{eur(num(d.total))}</td>

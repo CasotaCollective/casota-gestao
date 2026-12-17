@@ -86,7 +86,7 @@ export default async function FichaProjeto({ params }: { params: Promise<{ id: s
             <thead><tr><th /><th className="r">Previsto</th><th className="r">Real</th><th className="r">Diferença</th></tr></thead>
             <tbody>
               <tr><td>Receita</td><td className="r n">{o?.venda != null ? eur(o.venda) : '—'}</td><td className="r n">{eur(n?.faturado ?? 0)}<div className="small muted">faturado</div></td><td className="r n">{dif(n?.faturado ?? 0, o?.venda ?? null, true)}</td></tr>
-              {(n?.em_especie ?? 0) > 0 && <tr><td>Receita em espécie<div className="small muted">permuta: {(permutas ?? []).map((x) => `${x.descricao} (${((Array.isArray(x.origem) ? x.origem[0] : x.origem) as { nome: string } | null)?.nome ?? ''})`).join('; ')}</div></td><td /><td className="r n">{eur(n!.em_especie)}</td><td /></tr>}
+              {(n?.em_especie ?? 0) > 0 && <tr><td>Receita vinda de outro projeto<div className="small muted">despesa não paga que ficou para este projeto: {(permutas ?? []).map((x) => `${x.descricao} (${((Array.isArray(x.origem) ? x.origem[0] : x.origem) as { nome: string } | null)?.nome ?? ''})`).join('; ')}</div></td><td /><td className="r n">{eur(n!.em_especie)}</td><td /></tr>}
               <tr><td>Horas</td><td className="r n">{horasPrev !== null ? h(horasPrev) : '—'}</td><td className="r n">{h(n?.horas ?? 0)}</td>
                 <td className="r n">{horasPrev !== null ? <span className={(n?.horas ?? 0) > horasPrev ? 'alerta' : 'ok'}>{(n?.horas ?? 0) > horasPrev ? '+' : '−'}{h(Math.abs((n?.horas ?? 0) - horasPrev))}</span> : '—'}</td></tr>
               {FASES.map((f, i) => (
@@ -131,7 +131,7 @@ export default async function FichaProjeto({ params }: { params: Promise<{ id: s
           )}
           <table className="small">
             <tbody>
-              {despesas.slice(0, 15).map((d) => <tr key={d.id} style={d.por_rever ? { opacity: 0.55 } : undefined}><td className="n muted">{curta(d.data)}</td><td>{d.descricao}<div className="muted">{[d.fornecedor_texto, d.categoria].filter(Boolean).join(' · ')}{d.por_rever ? ' · por rever (não conta)' : ''}{d.compensa_projeto_id ? ` · permuta: paga em trabalho para ${((Array.isArray(d.destino) ? d.destino[0] : d.destino) as { nome: string } | null)?.nome ?? d.compensa_projeto_id}` : ''}</div></td><td className="r n">{eur(num(d.custo_liquido))}</td></tr>)}
+              {despesas.slice(0, 15).map((d) => <tr key={d.id} style={d.por_rever ? { opacity: 0.55 } : undefined}><td className="n muted">{curta(d.data)}</td><td>{d.descricao}<div className="muted">{[d.fornecedor_texto, d.categoria].filter(Boolean).join(' · ')}{d.por_rever ? ' · por rever (não conta)' : ''}{d.compensa_projeto_id ? ` · não paga: o valor ficou na Casota para ${((Array.isArray(d.destino) ? d.destino[0] : d.destino) as { nome: string } | null)?.nome ?? d.compensa_projeto_id}` : ''}</div></td><td className="r n">{eur(num(d.custo_liquido))}</td></tr>)}
               {!despesas.length && <tr><td className="muted">Sem despesas.</td></tr>}
             </tbody>
           </table>

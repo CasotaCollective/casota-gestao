@@ -105,7 +105,7 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
             </details>
           </section>
           {r.permutas.n > 0 && (
-            <section className="card small"><b>Permutas:</b> {r.permutas.lista.map((d) => d.descricao).join('; ')} ({eur(r.permutas.valor)}). Foram pagas em trabalho e não em dinheiro: contam como custo de um projeto e receita de outro, mas não mudam o resultado do exercício.</section>
+            <section className="card small"><b>Despesas não pagas que ficaram para outro projeto:</b> {r.permutas.lista.map((d) => d.descricao).join('; ')} ({eur(r.permutas.valor)}). Contam como custo do projeto de origem e como receita do projeto que usa o valor, mas não entram aqui: o dinheiro não saiu da Casota.</section>
           )}
           {r.adiantamentos.n > 0 && (
             <section className="card small"><b>Adiantamentos por reembolsar:</b> {r.adiantamentos.n} ({eur(r.adiantamentos.valor)}). Já contam como custo. <Link href={`/despesas?ano=${ano}&tipo=adiantamento`}>Ver</Link></section>
