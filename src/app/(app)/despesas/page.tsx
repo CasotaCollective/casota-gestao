@@ -72,7 +72,10 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
       {sp.ok && <div className="aviso good">Despesa {sp.ok} lançada.</div>}
       <div className="cab">
         <div><h1>Despesas {ano}</h1><div className="muted">{busca.length ? `Resultados para «${(sp.q ?? '').trim()}» · ` : ''}{sp.categoria ? <>{sp.categoria}{sp.sub ? ` · ${sp.sub}` : ''} (<Link href={filtro({ categoria: undefined, sub: undefined })}>tirar</Link>) · </> : ''}{nomeProjeto ?? (socio ? 'Todas as despesas' : 'Despesas de projetos')}</div></div>
-        <Link className="btn pri" href="/despesas/nova">+ Lançar despesa</Link>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <a className="btn" href={`/api/exportar/despesas?${new URLSearchParams(Object.entries({ ...sp, ano: String(ano) }).filter(([k, v]) => v && k !== 'ok') as [string, string][])}`}>Exportar Excel</a>
+          <Link className="btn pri" href="/despesas/nova">+ Lançar despesa</Link>
+        </div>
       </div>
 
       <form className="card form" style={{ marginBottom: 16 }} action="/despesas">

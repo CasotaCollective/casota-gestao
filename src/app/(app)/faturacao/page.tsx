@@ -38,7 +38,10 @@ export default async function Faturacao({ searchParams }: { searchParams: SP }) 
     <>
       <div className="cab">
         <div><h1>Faturação {ano}</h1><div className="muted">Faturas emitidas no TOConline, valores sem IVA</div></div>
-        <div className="chips">{[ano - 1, ano, ano + 1].map((a) => <Link key={a} className={`chip ${a === ano ? 'on' : ''}`} href={`/faturacao?ano=${a}`}>{a}</Link>)}</div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="chips">{[ano - 1, ano, ano + 1].map((a) => <Link key={a} className={`chip ${a === ano ? 'on' : ''}`} href={`/faturacao?ano=${a}`}>{a}</Link>)}</div>
+          <a className="btn sm" href={`/api/exportar/faturacao?ano=${ano}`}>Exportar Excel</a>
+        </div>
       </div>
       <ImportarSaft ultima={ultimaTxt} />
       <div className="stats">

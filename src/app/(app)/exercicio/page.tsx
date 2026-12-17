@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa } from '@/lib/datas';
 import { eur } from '@/lib/formato';
-import { carregarExercicio } from '@/lib/exercicio';
+import { carregarExercicio, previsaoFimDoAno } from '@/lib/exercicio';
 import { OutrosProveitos } from './OutrosProveitos';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -28,9 +28,10 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
   const ano = Number(sp.ano) || anoAtual;
   const corrente = ano === anoAtual;
   const ateMes = corrente && sp.periodo !== 'ano' ? mesAtual : 12;
-  const [r, { data: projs }] = await Promise.all([
+  const [r, { data: projs }, prev] = await Promise.all([
     carregarExercicio(sb, ano, ateMes),
     sb.from('projeto').select('id, nome').order('nome'),
+    ano >= anoAtual ? previsaoFimDoAno(sb, ano) : Promise.resolve(null),
   ]);
   const link = (o: Record<string, string>) => `/exercicio?${new URLSearchParams({ ano: String(ano), ...(sp.periodo ? { periodo: sp.periodo } : {}), ...o })}`;
   const periodoTxt = ateMes < 12 ? `até ao fim de ${MESES[ateMes - 1]}` : 'ano completo';
@@ -40,7 +41,10 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
     <>
       <div className="cab">
         <div><h1>Exercício {ano}</h1><div className="muted">Resultado de gestão, valores sem IVA · {periodoTxt}. É uma estimativa para decidir, não substitui as contas da contabilidade.</div></div>
-        <div className="chips">{[ano - 1, ano, ano + 1].map((a) => <Link key={a} className={`chip ${a === ano ? 'on' : ''}`} href={`/exercicio?ano=${a}`}>{a}</Link>)}</div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="chips">{[ano - 1, ano, ano + 1].map((a) => <Link key={a} className={`chip ${a === ano ? 'on' : ''}`} href={`/exercicio?ano=${a}`}>{a}</Link>)}</div>
+          <a className="btn sm" href={`/api/exportar/exercicio?ano=${ano}${sp.periodo ? `&periodo=${sp.periodo}` : ''}`}>Exportar Excel</a>
+        </div>
       </div>
       {corrente && (
         <div className="chips" style={{ marginBottom: 16 }}>
@@ -84,6 +88,27 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
         </section>
 
         <div className="grid">
+          {prev && (
+            <section className="card">
+              <h2>Previsão para o fim de {ano}</h2>
+              <div className="orc-res">
+                <span>Resultado do ano completo com o que já está registado</span><b className="n">{eur(prev.base.resultado)}</b>
+                <span>+ Falta faturar nos projetos adjudicados</span><b className="n">{eur(prev.porFaturar)}</b>
+                <span>− Despesas ainda previstas nesses orçamentos</span><b className="n">{eur(prev.despesasPorFazer)}</b>
+                <span className="sep">Resultado previsto antes de IRC</span><b className={`n sep ${prev.resultado < 0 ? 'erro' : ''}`}>{eur(prev.resultado)}</b>
+                <span>IRC e derrama previstos</span><b className="n">{eur(prev.irc.total)}</b>
+                <span><b>Resultado líquido previsto</b></span><b className={`n ${prev.liquido < 0 ? 'erro' : 'ok'}`}>{eur(prev.liquido)}</b>
+              </div>
+              <p className="small muted" style={{ marginBottom: 0 }}>Usa as despesas fixas e as amortizações do ano todo. As despesas previstas só existem para os orçamentos feitos na app. {prev.irc.aPagar !== prev.irc.total ? <>Saldo de IRC previsto a pagar, depois dos pagamentos por conta: <b>{eur(prev.irc.aPagar)}</b>.</> : null}</p>
+              {prev.projetos.length > 0 && (
+                <details style={{ marginTop: 8 }}><summary className="small" style={{ cursor: 'pointer' }}>Ver os {prev.projetos.length} projetos</summary>
+                  <table className="small" style={{ marginTop: 6 }}><tbody>
+                    {prev.projetos.map((p) => <tr key={p.id}><td><Link href={`/projetos/${encodeURIComponent(p.id)}`}>{p.nome}</Link></td><td className="r n">{eur(p.porFaturar)}{p.despesasPorFazer > 0.01 && <div className="muted">− {eur(p.despesasPorFazer)}</div>}</td></tr>)}
+                  </tbody></table>
+                </details>
+              )}
+            </section>
+          )}
           <section className="card">
             <h2>Investimento {ano}</h2>
             <div className="orc-res">

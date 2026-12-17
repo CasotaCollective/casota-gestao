@@ -48,3 +48,25 @@ export async function carregarExercicio(sb: SupabaseClient, ano: number, ateMes 
   const r = calcExercicio({ ano, ateMes, faturado: faturas.reduce((a, f) => a + num(f.base), 0), outrosProveitos: outrosPeriodo, fixas, despesas: ds, ativos: as, taxas });
   return { ...r, taxas, outros: listaOutros, nomeSocios: nomeSocios?.nome ?? 'Pagamentos de sócios', fimPeriodo, nFaturas: faturas.length };
 }
+
+/** Previsão do fim do ano: o que já está registado + o que falta faturar nos projetos adjudicados + as despesas externas
+ *  ainda previstas nos orçamentos desses projetos, com as despesas fixas e as amortizações do ano completo. */
+export async function previsaoFimDoAno(sb: SupabaseClient, ano: number) {
+  const { orcados, numeros } = await import('@/lib/projetos');
+  const { irc } = await import('@/domain/exercicio');
+  const [r, orc, nums, { data: projs }] = await Promise.all([
+    carregarExercicio(sb, ano, 12), orcados(sb), numeros(sb),
+    sb.from('projeto').select('id, nome, estado, exercicio_origem').in('estado', ['adjudicado', 'em_producao']).lte('exercicio_origem', ano),
+  ]);
+  const projetos = (projs ?? []).map((p) => {
+    const o = orc.get(p.id), n = nums.get(p.id);
+    const porFaturar = Math.max((o?.venda ?? 0) - (n?.faturado ?? 0), 0);
+    const despesasPorFazer = o?.custosExternos != null ? Math.max(o.custosExternos - (n?.despesas ?? 0), 0) : 0;
+    return { id: p.id, nome: p.nome, porFaturar, despesasPorFazer };
+  }).filter((p) => p.porFaturar > 0.01 || p.despesasPorFazer > 0.01).sort((a, b) => b.porFaturar - a.porFaturar);
+  const porFaturar = projetos.reduce((a, p) => a + p.porFaturar, 0);
+  const despesasPorFazer = projetos.reduce((a, p) => a + p.despesasPorFazer, 0);
+  const resultado = Math.round((r.resultado + porFaturar - despesasPorFazer) * 100) / 100;
+  const imp = irc(resultado, r.taxas);
+  return { base: r, porFaturar, despesasPorFazer, resultado, irc: imp, liquido: Math.round((resultado - imp.total) * 100) / 100, projetos };
+}

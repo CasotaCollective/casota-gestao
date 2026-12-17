@@ -40,6 +40,7 @@ export default async function Projetos({ searchParams }: { searchParams: SP }) {
           {[anoAtual - 1, anoAtual, anoAtual + 1].map((a) => <Link key={a} className={`chip ${ano === a ? 'on' : ''}`} href={link({ ano: String(a) })}>{a}</Link>)}
           <Link className={`chip ${ano === null ? 'on' : ''}`} href={link({ ano: 'todos' })}>Todos</Link>
           <Link className={`chip ${sp.estado === 'curso' ? 'on' : ''}`} href={link({ estado: sp.estado === 'curso' ? undefined : 'curso' })}>Só em curso</Link>
+          <a className="btn sm" href={`/api/exportar/projetos?ano=${sp.ano ?? anoAtual}`}>Exportar Excel</a>
         </div>
       </div>
       <div className="stats">

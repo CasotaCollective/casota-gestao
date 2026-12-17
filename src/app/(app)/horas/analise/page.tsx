@@ -55,6 +55,7 @@ export default async function Analise({ searchParams }: { searchParams: SP }) {
         <div className="chips">
           <Link className={`chip ${ver === 'pesquisa' ? 'on' : ''}`} href={link({ ver: 'pesquisa' })}>Pesquisar descrições</Link>
           <Link className={`chip ${ver === 'projetos' ? 'on' : ''}`} href={link({ ver: 'projetos', q: undefined })}>Por pessoa e projeto</Link>
+          <a className="btn sm" href={`/api/exportar/horas?${new URLSearchParams(Object.entries({ ano: String(ano), pessoa: pessoaId || undefined, projeto: sp.projeto }).filter(([, v]) => v) as [string, string][])}`} title="Todas as horas do ano (da pessoa e do projeto escolhidos)">Exportar Excel</a>
         </div>
       </div>
       <form className="card form" style={{ marginBottom: 16 }} action="/horas/analise">
