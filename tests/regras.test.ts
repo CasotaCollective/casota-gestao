@@ -125,3 +125,14 @@ describe('banco de horas com ofertas', () => {
     expect(bancoDeHoras(regs, movs, 'p', 2027, '2027-02-01').saldo).toBe(-5 + 10 + 15 - 4 - 2);
   });
 });
+
+describe('ativos vendidos ou abatidos', () => {
+  it('deixam de amortizar depois do mês da venda', async () => {
+    const { amortizacaoGestao, acumuladaGestao } = await import('../src/domain/ativos');
+    const a = { valor: 3600, vida: 3, inicio: '2027-01-10', abate: '2028-03-20' };
+    expect(amortizacaoGestao(a, 2027)).toBeCloseTo(1200, 2);
+    expect(amortizacaoGestao(a, 2028)).toBeCloseTo(300, 2);
+    expect(amortizacaoGestao(a, 2029)).toBe(0);
+    expect(acumuladaGestao(a, 2029)).toBeCloseTo(1500, 2);
+  });
+});

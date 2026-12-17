@@ -43,6 +43,7 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
         <div><h1>Exercício {ano}</h1><div className="muted">Resultado de gestão, valores sem IVA · {periodoTxt}. É uma estimativa para decidir, não substitui as contas da contabilidade.</div></div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <div className="chips">{[ano - 1, ano, ano + 1].map((a) => <Link key={a} className={`chip ${a === ano ? 'on' : ''}`} href={`/exercicio?ano=${a}`}>{a}</Link>)}</div>
+          <Link className="btn sm" href={`/exercicio/ativos?ano=${ano}`}>Ativos e contabilidade</Link>
           <a className="btn sm" href={`/api/exportar/exercicio?ano=${ano}${sp.periodo ? `&periodo=${sp.periodo}` : ''}`}>Exportar Excel</a>
         </div>
       </div>
@@ -119,7 +120,7 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
             <p className="small muted" style={{ marginBottom: 0 }}>A compra não entra no resultado; só a amortização.</p>
           </section>
           <section className="card">
-            <h2>Amortizações por ano de compra</h2>
+            <h2>Amortizações por ano de compra <Link href={`/exercicio/ativos?ano=${ano}`} className="small" style={{ fontWeight: 400 }}>ver ativos</Link></h2>
             <div className="orc-res">
               {r.porAnoCompra.map(([k, v]) => <Fragment key={k}><span>{k === 'provisórios' ? 'Provisórios (por confirmar com a contabilidade)' : `Bens comprados em ${k}`}</span><b className="n">{eur(v)}</b></Fragment>)}
             </div>

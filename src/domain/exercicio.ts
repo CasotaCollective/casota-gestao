@@ -8,7 +8,7 @@ export interface DespesaEx {
 }
 export interface AtivoEx {
   id: string; descricao: string; valor: number; vida: number; inicio: string; acumuladaAnterior?: number | null; confirmada?: number | null;
-  socio: boolean; provisorio: boolean; despesaId?: string | null;
+  socio: boolean; provisorio: boolean; despesaId?: string | null; abate?: string | null;
 }
 export interface TaxasIrc { pme: number; geral: number; limitePme: number; derrama: number; pagamentosPorConta?: number }
 
@@ -17,9 +17,9 @@ const mesIdx = (iso: string) => { const [y, m] = iso.split('-').map(Number); ret
 
 /** Amortização de um bem até ao fim do mês «ateMes» (1–12) do ano: a do ano inteiro, só com os meses já decorridos. */
 export function amortizacaoAteMes(a: AtivoEx, ano: number, ateMes = 12): number {
-  const doAno = amortizacaoGestao({ valor: a.valor, vida: a.vida, inicio: a.inicio, acumuladaAnterior: a.acumuladaAnterior, confirmada: a.confirmada }, ano);
+  const doAno = amortizacaoGestao({ valor: a.valor, vida: a.vida, inicio: a.inicio, acumuladaAnterior: a.acumuladaAnterior, confirmada: a.confirmada, abate: a.abate }, ano);
   if (ateMes >= 12 || !doAno) return doAno;
-  const total = Math.round(a.vida * 12), ini = mesIdx(a.inicio), fim = ini + total - 1;
+  const total = Math.round(a.vida * 12), ini = mesIdx(a.inicio), fim = Math.min(ini + total - 1, a.abate ? mesIdx(a.abate) : Infinity);
   const mesesAno = Math.min(fim, ano * 12 + 11) - Math.max(ini, ano * 12) + 1;
   const mesesAte = Math.min(fim, ano * 12 + ateMes - 1) - Math.max(ini, ano * 12) + 1;
   if (mesesAno <= 0 || mesesAte <= 0) return 0;
