@@ -6,7 +6,7 @@ import { palavras, normalizar } from '@/lib/pesquisa';
 import { orcados, numeros, resultado, ESTADO_PROJ } from '@/lib/projetos';
 
 const pct = (x: number | null) => (x === null ? '' : `${Math.round(x * 100)}%`);
-type SP = Promise<{ ano?: string; q?: string; ordem?: string }>;
+type SP = Promise<{ ano?: string; q?: string; ordem?: string; estado?: string }>;
 
 export default async function Projetos({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
@@ -21,6 +21,7 @@ export default async function Projetos({ searchParams }: { searchParams: SP }) {
   const ps = palavras(sp.q ?? '');
   const linhas = (projs ?? [])
     .filter((p) => ano === null || p.exercicio_origem === ano || (nums.get(p.id)?.ultima ?? '').startsWith(String(ano)))
+    .filter((p) => sp.estado !== 'curso' || p.estado === 'adjudicado' || p.estado === 'em_producao')
     .filter((p) => ps.every((w) => normalizar(`${p.nome} ${p.id}`).includes(w)))
     .map((p) => { const o = orc.get(p.id), n = nums.get(p.id); return { p, o, n, r: resultado(o, n) }; })
     .filter((x) => x.o || (x.n && (x.n.horas || x.n.despesas || x.n.faturado)) || ps.length);
@@ -28,7 +29,7 @@ export default async function Projetos({ searchParams }: { searchParams: SP }) {
   linhas.sort((a, b) => ordem === 'nome' ? a.p.nome.localeCompare(b.p.nome, 'pt') : ordem === 'horas' ? (b.n?.horas ?? 0) - (a.n?.horas ?? 0) : a.r.resultado - b.r.resultado);
   const tot = linhas.reduce((t, x) => ({ venda: t.venda + (x.o?.venda ?? 0), fat: t.fat + (x.n?.faturado ?? 0), rec: t.rec + (x.n?.recebido ?? 0), horas: t.horas + (x.n?.horas ?? 0),
     ch: t.ch + (x.n?.custo_horas ?? 0), desp: t.desp + (x.n?.despesas ?? 0), res: t.res + x.r.resultado }), { venda: 0, fat: 0, rec: 0, horas: 0, ch: 0, desp: 0, res: 0 });
-  const link = (o: Record<string, string | undefined>) => `/projetos?${new URLSearchParams(Object.entries({ ano: sp.ano, q: sp.q, ordem: sp.ordem, ...o }).filter(([, v]) => v) as [string, string][])}`;
+  const link = (o: Record<string, string | undefined>) => `/projetos?${new URLSearchParams(Object.entries({ ano: sp.ano, q: sp.q, ordem: sp.ordem, estado: sp.estado, ...o }).filter(([, v]) => v) as [string, string][])}`;
   const negativos = linhas.filter((x) => x.r.resultado < 0).length;
 
   return (
@@ -38,6 +39,7 @@ export default async function Projetos({ searchParams }: { searchParams: SP }) {
         <div className="chips">
           {[anoAtual - 1, anoAtual, anoAtual + 1].map((a) => <Link key={a} className={`chip ${ano === a ? 'on' : ''}`} href={link({ ano: String(a) })}>{a}</Link>)}
           <Link className={`chip ${ano === null ? 'on' : ''}`} href={link({ ano: 'todos' })}>Todos</Link>
+          <Link className={`chip ${sp.estado === 'curso' ? 'on' : ''}`} href={link({ estado: sp.estado === 'curso' ? undefined : 'curso' })}>Só em curso</Link>
         </div>
       </div>
       <div className="stats">
@@ -47,7 +49,7 @@ export default async function Projetos({ searchParams }: { searchParams: SP }) {
         <div className="card stat"><span className="muted small">Resultado após horas</span><b className={`n ${tot.res < 0 ? 'erro' : ''}`}>{eur(tot.res)}</b><span className="small muted">{negativos ? `${negativos} com resultado negativo` : 'nenhum negativo'}</span></div>
       </div>
       <form className="card" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap', marginBottom: 16 }}>
-        {sp.ano && <input type="hidden" name="ano" value={sp.ano} />}
+        {sp.ano && <input type="hidden" name="ano" value={sp.ano} />}{sp.estado && <input type="hidden" name="estado" value={sp.estado} />}
         <div className="campo" style={{ flex: 1, minWidth: 220 }}><span className="rot">Procurar</span><input name="q" defaultValue={sp.q ?? ''} placeholder="Nome ou ID do projeto" /></div>
         <div className="campo"><span className="rot">Ordenar</span>
           <select name="ordem" defaultValue={ordem}><option value="resultado">Pior resultado primeiro</option><option value="horas">Mais horas</option><option value="nome">Nome</option></select></div>

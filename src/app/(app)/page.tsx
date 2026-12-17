@@ -99,7 +99,7 @@ export default async function Inicio() {
         <Link href={`/exercicio?ano=${ano}`} className="card stat"><span className="muted small">Resultado {ano} até {nomeMes}</span><b className={`n ${ex.resultado < 0 ? 'erro' : ''}`}>{eur(ex.resultado)}</b><span className="small muted">antes de IRC · líquido {eur(ex.liquido)}</span></Link>
         <Link href={`/faturacao?ano=${ano}`} className="card stat"><span className="muted small">Faturado {ano}</span><b className="n">{eur(ex.faturado)}</b><span className="small muted">+ {eur(ex.outrosProveitos)} de outros proveitos</span></Link>
         <Link href="/faturacao?ver=por_receber" className="card stat"><span className="muted small">Por receber</span><b className={`n ${porReceber > 0 ? 'alerta' : ''}`}>{eur(porReceber)}</b><span className="small muted">{emDivida.length} {emDivida.length === 1 ? 'fatura' : 'faturas'}</span></Link>
-        <Link href="/projetos" className="card stat"><span className="muted small">Por faturar (adjudicado)</span><b className="n">{eur(porFaturarTotal)}</b><span className="small muted">nos projetos em curso</span></Link>
+        <Link href="/projetos?ano=todos&estado=curso" className="card stat"><span className="muted small">Por faturar (adjudicado)</span><b className="n">{eur(porFaturarTotal)}</b><span className="small muted">nos projetos em curso</span></Link>
       </div>
 
       <div className="grid g2" style={{ alignItems: 'start' }}>
@@ -148,7 +148,7 @@ export default async function Inicio() {
                 </td>
               </tr>
             ))}
-            {emCurso.length > 10 && <tr><td colSpan={4} className="small"><Link href="/projetos">Ver os {emCurso.length} projetos em curso</Link></td></tr>}
+            {emCurso.length > 10 && <tr><td colSpan={4} className="small"><Link href="/projetos?ano=todos&estado=curso">Ver os {emCurso.length} projetos em curso</Link></td></tr>}
             {!emCurso.length && <tr><td colSpan={4} className="muted">Nenhum projeto adjudicado ou em produção.</td></tr>}
           </tbody>
         </table>
