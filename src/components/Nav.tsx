@@ -8,6 +8,7 @@ export function Nav({ pendentes, socio }: { pendentes: number; socio: boolean })
     <Link href={href} className={p.startsWith(href) ? 'on' : ''}>{nome}{extra}</Link>;
   return (
     <nav className="nav">
+      {socio && <Link href="/" className={p === '/' ? 'on' : ''}>Início</Link>}
       {item('/horas', 'Horas')}
       {socio && item('/projetos', 'Projetos')}
       {socio && item('/orcamentos', 'Orçamentos')}

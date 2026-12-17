@@ -12,7 +12,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
   return (
     <>
       <header className="topo"><div className="in">
-        <Link href="/horas" className="marca">Casota <span>· Gestão</span></Link>
+        <Link href="/" className="marca">Casota <span>· Gestão</span></Link>
         {pessoa && <Nav pendentes={pendentes} socio={eSocio(pessoa)} />}
         <div className="quem" style={{ marginLeft: 'auto' }}>
           <span>{pessoa?.nome ?? user.email}</span>
