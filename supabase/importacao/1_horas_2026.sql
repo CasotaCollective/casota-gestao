@@ -1,4 +1,4 @@
--- Importação de 2026 · 1/3 · Horas (4160 registos, 26 pagamentos/acertos do banco, 9 ofertas de horas)
+-- Importação de 2026 · 1/3 · Horas (4159 registos, 26 pagamentos/acertos do banco, 9 ofertas de horas)
 -- Gerado por scripts/importacao/gerar_sql.py a partir dos Excel oficiais. Pode correr mais do que uma vez.
 begin;
 
@@ -2780,7 +2780,6 @@ insert into imp_horas values
 ('Rui Gaspar', '2026-12-29', 'FÉRIAS', 'Férias', 7.0, null),
 ('Rui Gaspar', '2026-12-30', 'FÉRIAS', 'Férias', 7.0, null),
 ('Rui Gaspar', '2026-12-31', 'FÉRIAS', 'Férias', 7.0, null),
-('Rui Gaspar', '2027-01-01', 'FERIADO', 'Feriado', 7.0, null),
 ('Telmo Soares', '2026-01-05', 'LIMPEZAS E CARINHO', 'Limpeza e arrumação de início de ano', 5.0, null),
 ('Telmo Soares', '2026-01-05', 'GESTÃO/ADMINISTRATIVO', 'Reunião de Arranque', 1.0, null),
 ('Telmo Soares', '2026-01-06', 'FBAC+SALVADOR', 'Reunião e produção', 1.5, 'Pré-produção'),
