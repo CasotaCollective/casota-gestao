@@ -1494,7 +1494,7 @@ insert into imp_horas values
 ('Miguel Ferraz', '2026-12-02', 'GESTÃO/ADMINISTRATIVO', 'faturas', 0.5, null),
 ('Miguel Ferraz', '2026-12-03', 'GESTÃO/ADMINISTRATIVO', 'reunião formeciga', 1.0, 'Produção'),
 ('Miguel Ferraz', '2026-12-03', 'SER INCLUSAO', 'gala', 7.75, 'Produção'),
-('Miguel Ferraz', '2026-12-04', 'FÉRIAS', null, 7.0, null),
+('Miguel Ferraz', '2026-12-03', 'FÉRIAS', null, 7.0, null),
 ('Miguel Ferraz', '2026-12-04', 'FÉRIAS', null, 7.0, null),
 ('Miguel Ferraz', '2026-12-04', 'RACQUET (AVENÇA)', 'revisão doc passagem de pasta', 0.25, 'Produção'),
 ('Miguel Ferraz', '2026-12-04', 'GESTÃO/ADMINISTRATIVO', 'pagamentos, faturas e despesas', 1.5, null),
