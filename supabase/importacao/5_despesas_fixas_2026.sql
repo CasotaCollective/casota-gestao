@@ -1,4 +1,4 @@
--- Importação de 2026 · 5 · Despesas fixas e pessoal (44 linhas, 24 valores reais mensais). Pode correr mais do que uma vez.
+-- Importação de 2026 · 5 · Despesas fixas e pessoal (46 linhas, 24 valores reais mensais). Pode correr mais do que uma vez.
 begin;
 delete from despesa_fixa where origem = 'migracao_2026';
 insert into despesa_fixa (grupo, categoria, descricao, pessoas, n_pessoas, periodicidade, valor, inicio, fim, sujeito_ss, taxa_ss, taxa_ss_fim, observacoes, origem, criado_por)
@@ -35,6 +35,8 @@ select grupo, categoria, descricao, pessoas, n::numeric, periodicidade, valor::n
 ('estrutura', 'Subscrições / Software', 'Plug ins Audio', null, 1.0, 'unico', 139.0, '2026-12-03', null, false, null, 'Fornecedor: Universal Audio · Data do documento: 2026-12-03 · Válido por 1 ano'),
 ('estrutura', 'Seguros', 'Seguro Ipad', null, 1.0, 'unico', 98.99, '2026-11-30', null, false, null, 'Fornecedor: Fnac · Data do documento: 2026-11-30'),
 ('estrutura', 'Subscrições / Software', 'Toconline 2027', null, 1.0, 'anual', 108.0, '2026-12-05', '2027-12-05', false, null, 'Fornecedor: Toconline · Data do documento: 2026-12-04'),
+('estrutura', 'Outros custos fixos', 'Formação interprev Adriana', null, 1.0, 'unico', 35.0, '2026-12-11', null, false, null, 'Fornecedor: Interprev · Data do documento: 2026-12-11'),
+('estrutura', 'Subscrições / Software', 'Subscrição Amazon Prime', null, 1.0, 'unico', 49.0, '2026-05-29', null, false, null, 'Fornecedor: Amazon · Data do documento: 2026-05-29'),
 ('pessoal', 'Sócios', 'Vencimento base', 'Manel, Miguel, Pedro, Rui, Telmo', 5.0, 'mensal', 920.0, '2026-01-01', '2026-04-30', true, null, null),
 ('pessoal', 'Sócios', 'Vencimento base', 'Manel, Miguel, Pedro, Rui, Telmo', 5.0, 'mensal', 1200.0, '2026-05-01', null, true, null, null),
 ('pessoal', 'Sócios', 'Subsídio férias', 'Manel, Miguel, Pedro, Rui, Telmo', 5.0, 'mensal', 76.67, '2026-01-01', '2026-04-30', true, null, null),

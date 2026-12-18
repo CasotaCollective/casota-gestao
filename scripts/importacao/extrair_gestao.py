@@ -23,5 +23,9 @@ for r in rows[ih + 1:]:
     if not pid: continue
     prev.append({'id': str(pid), 'adjudicado': num(r[h['Adjudicado s/IVA']]), 'horas': num(r[h['Horas previstas']]),
                  'pre': num(r[h['Pré · previstas']]), 'prod': num(r[h['Produção · previstas']]), 'pos': num(r[h['Pós · previstas']])})
-json.dump({'outros_proveitos': prov, 'previsto': prev}, open(OUT, 'w'), ensure_ascii=False)
+# totais do 00_RESUMO (para o teste confirmar que a app chega aos mesmos números)
+resumo = {}
+for r in wb['00_RESUMO'].iter_rows(values_only=True):
+    if r and isinstance(r[0], str) and len(r) > 1 and isinstance(r[1], (int, float)): resumo.setdefault(r[0].strip(), float(r[1]))
+json.dump({'outros_proveitos': prov, 'previsto': prev, 'resumo': resumo}, open(OUT, 'w'), ensure_ascii=False)
 print(os.path.basename(f), len(prov), 'outros proveitos', round(sum(p['valor'] for p in prov), 2), '€ |', len(prev), 'projetos com previsto')
