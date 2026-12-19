@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa } from '@/lib/datas';
 import { parametros } from '@/lib/regras';
-import { migracoesEmFalta } from '@/lib/verificacao';
+import { migracoesEmFalta, verificarDados } from '@/lib/verificacao';
 import { Projetos, NovaAtividade } from './Projetos';
 import { Parametros, TextoParametro, CustoHora, NomeSocios, Pessoa, Categoria, NovaCategoria, SemanasReduzidas } from './Formularios';
 
@@ -30,7 +30,7 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
     sb.rpc('ultimos_acessos'),
     sb.from('parametro').select('valor').eq('exercicio', ano).eq('chave', 'semanas_reduzidas').maybeSingle(),
   ]);
-  const faltam = await migracoesEmFalta(sb);
+  const [faltam, problemas] = await Promise.all([migracoesEmFalta(sb), verificarDados(sb)]);
   const acessoDe = new Map(((acessos ?? []) as { pessoa_id: string; ultimo_acesso: string | null }[]).map((a) => [a.pessoa_id, a.ultimo_acesso]));
   const quando = (t: string | null | undefined) => t ? new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' }).format(new Date(t)) : null;
   const custoAtual = (pid: string | null) => {
@@ -48,6 +48,11 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
         {faltam.length ? <><b>Base de dados: faltam {faltam.length} {faltam.length === 1 ? 'migração' : 'migrações'}.</b> Correr no SQL Editor do Supabase, por esta ordem, e confirmar que aparece «Success» no fim (se aparecer um erro, nada fica aplicado):
           <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{faltam.map((x) => <li key={x.m}>{x.m} · {x.o_que} — ficheiro <b>{x.ficheiro}</b>{x.erro && <div className="small muted">{x.erro}</div>}</li>)}</ul></>
           : <><b>Base de dados em dia:</b> todas as migrações estão aplicadas.</>}
+      </section>
+      <section className={`aviso ${problemas.some((x) => x.nivel === 'erro') ? 'warn' : problemas.length ? '' : 'good'}`} style={{ display: 'block' }}>
+        {problemas.length ? <><b>Verificação automática dos dados: {problemas.length} {problemas.length === 1 ? 'coisa a ver' : 'coisas a ver'}.</b>
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{problemas.map((x, i) => <li key={i} className={x.nivel === 'erro' ? 'erro' : ''}><Link href={x.href}>{x.texto}</Link>{x.detalhe && <div className="small muted">{x.detalhe}</div>}</li>)}</ul></>
+          : <><b>Verificação automática dos dados:</b> nada de estranho (faturas repartidas, investimentos e ativos, projetos concluídos com horas, dias com mais de 16 h, despesas duplicadas).</>}
       </section>
       <div className="grid" style={{ gap: 16 }}>
         <section className="card">

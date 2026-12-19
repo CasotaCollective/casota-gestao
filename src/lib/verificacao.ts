@@ -21,3 +21,54 @@ export async function migracoesEmFalta(sb: SupabaseClient) {
   if (rpc.error && /function|does not exist|Could not find/i.test(rpc.error.message)) faltam.push({ m: '0026', ficheiro: 'casota_projetos_equipa.sql', tabela: '', coluna: '', o_que: 'lista de projetos da equipa', falta: true, erro: rpc.error.message });
   return faltam.sort((a, b) => a.m.localeCompare(b.m));
 }
+
+export type Verificacao = { nivel: 'erro' | 'aviso'; texto: string; href: string; detalhe?: string };
+const menosDias = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+
+/** Verificações automáticas aos dados: o que costuma estar errado sem dar nas vistas. Só devolve problemas. */
+export async function verificarDados(sb: SupabaseClient): Promise<Verificacao[]> {
+  const out: Verificacao[] = [];
+  const ano = new Date().getFullYear();
+  const [fats, desp, ativos, projs, horas, despRec] = await Promise.all([
+    sb.from('fatura').select('id, base, classificacao, fatura_projeto(valor)').eq('anulada', false).gte('data', `${ano - 1}-01-01`),
+    sb.from('despesa').select('id, descricao').eq('tratamento', 'investimento').eq('por_rever', false),
+    sb.from('ativo').select('id, descricao, valor, vida_anos, inicio, despesa_id'),
+    sb.from('projeto').select('id, nome, estado, fechado_em').in('estado', ['concluido', 'cancelado']),
+    sb.from('registo_horas').select('pessoa_id, data, horas, projeto_id, pessoa(nome), atividade_interna(ausencia)').gte('data', menosDias(60)).limit(5000),
+    sb.from('despesa').select('id, data, total, fornecedor_texto, descricao').gte('data', menosDias(120)).limit(5000),
+  ]);
+  for (const [nome, r] of [['faturas', fats], ['despesas', desp], ['ativos', ativos], ['projetos', projs], ['horas', horas]] as const)
+    if (r.error) out.push({ nivel: 'erro', texto: `Não foi possível ler ${nome}: ${r.error.message}`, href: '/configuracao#base' });
+
+  // faturação
+  const semProjeto = (fats.data ?? []).filter((f) => f.classificacao === 'projeto' && !((f.fatura_projeto ?? []) as unknown[]).length);
+  if (semProjeto.length) out.push({ nivel: 'aviso', texto: `${semProjeto.length} ${semProjeto.length === 1 ? 'fatura sem projeto' : 'faturas sem projeto'}`, href: '/faturacao', detalhe: semProjeto.map((f) => f.id).join(', ') });
+  const malRepartidas = (fats.data ?? []).filter((f) => { const ps = (f.fatura_projeto ?? []) as { valor: number }[]; return ps.length > 0 && Math.abs(ps.reduce((a, x) => a + Number(x.valor), 0) - Number(f.base)) > 0.01; });
+  if (malRepartidas.length) out.push({ nivel: 'erro', texto: `${malRepartidas.length} ${malRepartidas.length === 1 ? 'fatura repartida' : 'faturas repartidas'} por projetos com valores que não somam o total da fatura`, href: '/faturacao', detalhe: malRepartidas.map((f) => f.id).join(', ') });
+
+  // ativos e investimentos
+  const ligadas = new Set((ativos.data ?? []).map((a) => a.despesa_id).filter(Boolean));
+  const semAtivo = (desp.data ?? []).filter((d) => !ligadas.has(d.id));
+  if (semAtivo.length) out.push({ nivel: 'aviso', texto: `${semAtivo.length} ${semAtivo.length === 1 ? 'investimento sem ficha de ativo' : 'investimentos sem ficha de ativo'} (amortizam com valores provisórios)`, href: '/exercicio/ativos', detalhe: semAtivo.slice(0, 8).map((d) => `${d.id} ${d.descricao}`).join(' · ') });
+  const ativosMal = (ativos.data ?? []).filter((a) => !(Number(a.valor) > 0) || !(Number(a.vida_anos) > 0) || !a.inicio);
+  if (ativosMal.length) out.push({ nivel: 'erro', texto: `${ativosMal.length} ${ativosMal.length === 1 ? 'ativo' : 'ativos'} sem valor, vida útil ou data`, href: '/exercicio/ativos', detalhe: ativosMal.map((a) => a.id).join(', ') });
+
+  // projetos concluídos com horas recentes
+  const recentes = new Map<string, number>();
+  for (const h of horas.data ?? []) if (h.projeto_id && h.data >= menosDias(21)) recentes.set(h.projeto_id, (recentes.get(h.projeto_id) ?? 0) + Number(h.horas));
+  const parados = (projs.data ?? []).filter((p) => recentes.has(p.id));
+  if (parados.length) out.push({ nivel: 'aviso', texto: `${parados.length} ${parados.length === 1 ? 'projeto concluído ou cancelado com horas' : 'projetos concluídos ou cancelados com horas'} nas últimas 3 semanas`, href: '/projetos?ano=todos', detalhe: parados.map((p) => `${p.nome} (${recentes.get(p.id)} h)`).join(' · ') });
+
+  // horas: dias com mais de 16 h de trabalho (sem contar férias e feriados): provável duplicado
+  const porDia = new Map<string, { nome: string; data: string; h: number }>();
+  for (const h of (horas.data ?? []).filter((x) => !((Array.isArray(x.atividade_interna) ? x.atividade_interna[0] : x.atividade_interna) as { ausencia?: boolean } | null)?.ausencia)) { const k = `${h.pessoa_id}|${h.data}`; const x = porDia.get(k) ?? { nome: ((Array.isArray(h.pessoa) ? h.pessoa[0] : h.pessoa) as { nome: string } | null)?.nome ?? '', data: h.data, h: 0 }; x.h += Number(h.horas); porDia.set(k, x); }
+  const longos = [...porDia.values()].filter((x) => x.h > 16);
+  if (longos.length) out.push({ nivel: 'aviso', texto: `${longos.length} ${longos.length === 1 ? 'dia' : 'dias'} com mais de 16 h de trabalho registadas por uma pessoa (pode ser um registo em duplicado)`, href: '/horas', detalhe: longos.slice(0, 8).map((x) => `${x.nome.split(' ')[0]} ${x.data.split('-').reverse().join('/')}: ${x.h} h`).join(' · ') });
+
+  // despesas possivelmente duplicadas (mesmo dia, valor e fornecedor)
+  const vistas = new Map<string, string[]>();
+  for (const d of (despRec.data ?? []).filter((x) => Math.abs(Number(x.total)) >= 20)) { const k = `${d.data}|${Number(d.total).toFixed(2)}|${(d.fornecedor_texto ?? '').toLowerCase().trim()}|${(d.descricao ?? '').toLowerCase().trim()}`; vistas.set(k, [...(vistas.get(k) ?? []), d.id]); }
+  const dup = [...vistas.values()].filter((ids) => ids.length > 1);
+  if (dup.length) out.push({ nivel: 'aviso', texto: `${dup.length} ${dup.length === 1 ? 'possível despesa duplicada' : 'possíveis despesas duplicadas'} (mesmo dia, valor, fornecedor e descrição, acima de 20 €)`, href: '/despesas', detalhe: dup.slice(0, 6).map((ids) => ids.join(' = ')).join(' · ') });
+  return out;
+}
