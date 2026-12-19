@@ -3,14 +3,17 @@ import { sessao, eSocio } from '@/lib/sessao';
 import { Nav } from '@/components/Nav';
 
 export default async function LayoutApp({ children }: { children: React.ReactNode }) {
-  const { sb, user, pessoa } = await sessao();
+  const { sb, user, pessoa, real, verComo } = await sessao();
   let pendentes = 0;
   if (pessoa) {
-    const { count } = await sb.from('despesa').select('id', { count: 'exact', head: true }).eq('scan_bizdocs', false);
+    let q = sb.from('despesa').select('id', { count: 'exact', head: true }).eq('scan_bizdocs', false);
+    if (verComo && !eSocio(pessoa)) q = q.not('projeto_id', 'is', null).neq('tipo', 'suportado_por_socio').eq('tratamento', 'corrente');   // o que a pessoa vê
+    const { count } = await q;
     pendentes = count ?? 0;
   }
   return (
     <>
+      {verComo && pessoa && <div className="ver-como"><span>A ver a app como <b>{pessoa.nome}</b> ({pessoa.perfil === 'colaboradora' ? 'colaboradora' : pessoa.perfil}). Só ver: nada se altera neste modo. O espaço pessoal de cada um continua privado.</span><a className="btn sm" href="/ver-como?sair=1">Voltar à minha conta ({real?.nome.split(' ')[0]})</a></div>}
       <header className="topo"><div className="in">
         <Link href="/" className="marca">Casota <span>· Gestão</span></Link>
         {pessoa && <Nav pendentes={pendentes} socio={eSocio(pessoa)} producao={['socio', 'colaboradora', 'producao'].includes(pessoa.perfil)} />}

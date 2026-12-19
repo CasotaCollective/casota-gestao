@@ -7,8 +7,9 @@ import { metaSemana } from '@/domain/horas';
 import { Tarefas, Notas, Links } from './Pessoal';
 
 export default async function Espaco() {
-  const { sb, pessoa } = await sessao();
+  const { sb, pessoa, verComo } = await sessao();
   if (!pessoa) return null;
+  if (verComo) return <div className="card"><h1>O meu espaço de {pessoa.nome.split(' ')[0]}</h1><p className="muted">As tarefas, as notas e os links de cada pessoa são privados: nem no modo «ver como» aparecem. É aqui que {pessoa.nome.split(' ')[0]} entra na app.</p></div>;
   const hoje = hojeLisboa(); const seg = segundaDe(hoje);
   const producao = ['socio', 'colaboradora', 'producao'].includes(pessoa.perfil);
   const [{ data: tarefas }, { data: nota }, { data: links }, { data: horas }, regras, { data: tarefasProd }, { data: datas }, { data: geridos }] = await Promise.all([

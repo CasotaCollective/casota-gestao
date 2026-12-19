@@ -12,7 +12,7 @@ const nomeDe = (x: unknown) => { const v = Array.isArray(x) ? x[0] : x; return (
 
 export async function GET(req: Request, { params }: { params: Promise<{ tipo: string }> }) {
   const { tipo } = await params;
-  const { sb, pessoa } = await sessao();
+  const { sb, pessoa, verComo } = await sessao();
   if (!pessoa) return new Response('Sem acesso', { status: 403 });
   const socio = eSocio(pessoa);
   const sp = Object.fromEntries(new URL(req.url).searchParams);
@@ -25,6 +25,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
       let q = sb.from('despesa').select('id, data, descricao, fornecedor_texto, categoria, subcategoria, tipo, tratamento, total, custo_liquido, tipo_documento, meio_pagamento, scan_bizdocs, por_rever, compensa_projeto_id, reembolsado_em, pago_em, observacoes, projeto:projeto!despesa_projeto_id_fkey(nome), pago:pessoa!despesa_pago_por_pessoa_fkey(nome), externo:pessoa_externa(nome)')
         .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`);
       if (sp.projeto === 'geral') q = q.is('projeto_id', null).neq('tipo', 'suportado_por_socio'); else if (sp.projeto) q = q.eq('projeto_id', sp.projeto);
+      if (verComo && !socio) q = q.not('projeto_id', 'is', null).neq('tipo', 'suportado_por_socio').eq('tratamento', 'corrente');
       if (sp.tipo && TIPOS[sp.tipo]) q = q.eq('tipo', sp.tipo);
       for (const w of busca) q = q.ilike('pesquisa', `%${w}%`);
       if (sp.categoria) q = q.eq('categoria', sp.categoria);

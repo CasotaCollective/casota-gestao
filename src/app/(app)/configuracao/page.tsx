@@ -102,7 +102,10 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
               {(pessoas ?? []).map((x) => <Pessoa key={x.id} p={{ id: x.id, nome: x.nome, email: x.email ?? '', perfil: x.perfil, ativo: x.ativo }} acesso={x.ativo ? (quando(acessoDe.get(x.id)) ?? 'ainda não entrou') : ''} />)}
               <Pessoa p={{ nome: '', email: '', perfil: 'colaboradora', ativo: true }} />
             </tbody></table>
-          <p className="small muted" style={{ marginBottom: 0 }}>Uma pessoa nova entra com o email indicado; o perfil decide o que vê. Tirar «ativa» esconde-a das listas sem apagar o histórico.</p>
+          <p className="small muted">Uma pessoa nova entra com o email indicado; o perfil decide o que vê. Tirar «ativa» esconde-a das listas sem apagar o histórico.</p>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><span className="small"><b>Ver a app como:</b></span>
+            {(pessoas ?? []).filter((x) => x.ativo && x.perfil !== 'socio').map((x) => <a key={x.id} className="btn sm" href={`/ver-como?pessoa=${x.id}`}>{x.nome}</a>)}
+            <span className="small muted">Mostra exatamente os menus e as páginas que essa pessoa vê. Só ver; volta-se à própria conta no aviso do topo.</span></div>
         </section>
       </div>
     </>

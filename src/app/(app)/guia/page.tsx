@@ -71,7 +71,7 @@ export default async function Guia() {
             <tr><td><b>Faturação</b></td><td>Importar o SAF-T do TOConline todas as semanas e atribuir as faturas novas a projetos.</td></tr>
             <tr><td><b>Fixas</b></td><td>Despesas fixas e pessoal mês a mês: mudar valores a partir de uma data, valores reais.</td></tr>
             <tr><td><b>Exercício</b></td><td>Resultado, IRC, derrama, previsão do fim do ano (o que já está lançado + o que falta faturar nos projetos adjudicados − os gastos de produção ainda previstos), o que passa para o ano seguinte, despesas por categoria, outros proveitos; <b>Ativos e contabilidade</b>. Os ajustamentos fiscais e as tributações autónomas que a contabilidade indicar entram na Configuração e somam-se ao IRC.</td></tr>
-            <tr><td><b>Configuração</b></td><td>Horas por semana e semanas reduzidas, banco, valores por hora, custo/hora, IVA, IRC, categorias, projetos (nome, estado, cor) e pessoas (com o último acesso de cada uma).</td></tr>
+            <tr><td><b>Configuração</b></td><td>Horas por semana e semanas reduzidas, banco, valores por hora, custo/hora, IVA, IRC, categorias, projetos (nome, estado, cor) e pessoas (com o último acesso de cada uma) e <b>Ver a app como</b> uma pessoa que não é sócia (só ver).</td></tr>
           </tbody></table>
           <p className="small muted">Os números da app servem para gerir: não têm de bater ao euro com a contabilidade.</p>
         </S>

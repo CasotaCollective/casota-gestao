@@ -109,6 +109,8 @@ select public.repartir_fatura('FT 2026/32', '{"PROJ-LEGACY-2026-0020": 700, "PRO
 select public.repartir_fatura('FT 2026/47', '{"PROJ-LEGACY-2026-0009": 1350, "PROJ-LEGACY-2026-0010": 250}');           -- Ágora: vídeos + técnico de som
 select public.repartir_fatura('FT 2025/100', '{"PROJ-LEGACY-2026-0060": 180}');                                         -- locução → Voz off Cidade Criativa
 select public.repartir_fatura('FT 2026/51', '{"PROJ-LEGACY-2026-0070": 150}');                                          -- vídeo em LGP → CCER - Capítulo
-select public.repartir_fatura('FT 2026/36', '{"PROJ-2026-MANUAL-CASA-VARELA-NAPOLEAO": 3750}');                         -- Casa Varela: 2.ª fatura de Pombal → Napoleão
+select public.repartir_fatura('FT 2026/21', '{"PROJ-LEGACY-2026-0008": 3750}');                                         -- CM Pombal, 3 espetáculos por ordem: Taciturna,
+select public.repartir_fatura('FT 2026/36', '{"PROJ-LEGACY-2026-0006": 3750}');                                         -- Cabo do Mundo
+select public.repartir_fatura('FT 2026/57', '{"PROJ-2026-MANUAL-CASA-VARELA-NAPOLEAO": 3750}');                         -- e Napoleão
 select public.repartir_fatura('FT 2026/52', '{"PROJ-LEGACY-2026-0001": 1500, "PROJ-LEGACY-2026-0002": 1000, "PROJ-LEGACY-2026-0033": 500}');   -- Flamingo → A Porta
 select public.repartir_fatura('FT 2026/61', '{"PROJ-LEGACY-2026-0025": 900}');                                          -- reportagem dos ensaios → Omnilab Show

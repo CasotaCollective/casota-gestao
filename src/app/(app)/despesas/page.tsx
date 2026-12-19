@@ -13,9 +13,10 @@ const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julh
 
 export default async function Despesas({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const { sb, pessoa } = await sessao();
+  const { sb, pessoa, verComo } = await sessao();
   if (!pessoa) return null;
   const socio = eSocio(pessoa);
+  const comoColab = verComo && !socio;   // «ver como»: mostrar só o que essa pessoa pode ver (as regras da base de dados são as do sócio)
   const ano = Number(sp.ano) || Number(hojeLisboa().slice(0, 4));
 
   const busca = palavras(sp.q ?? '');
@@ -27,6 +28,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
   else q = q.gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`);
   if (sp.projeto === 'geral') q = q.is('projeto_id', null).neq('tipo', 'suportado_por_socio');
   else if (sp.projeto) q = q.eq('projeto_id', sp.projeto);
+  if (comoColab) q = q.not('projeto_id', 'is', null).neq('tipo', 'suportado_por_socio').eq('tratamento', 'corrente');
   if (sp.tipo && TIPOS[sp.tipo]) q = q.eq('tipo', sp.tipo);
   for (const w of busca) q = q.ilike('pesquisa', `%${w}%`);
   if (sp.categoria) q = q.eq('categoria', sp.categoria);
@@ -39,12 +41,14 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
   const falha: { message?: string } = {};
   const [despesas, { count: pendentes }, { data: projetos }, { data: atalho }, { data: nomeSocios }, { count: porDecidir }, { data: porPagarDb }] = await Promise.all([
     todos((de, ate) => filtrar().range(de, ate)).catch((e: Error) => { falha.message = e.message; return []; }),
-    sb.from('despesa').select('id', { count: 'exact', head: true }).eq('scan_bizdocs', false),
+    comoColab ? sb.from('despesa').select('id', { count: 'exact', head: true }).eq('scan_bizdocs', false).not('projeto_id', 'is', null).neq('tipo', 'suportado_por_socio').eq('tratamento', 'corrente')
+      : sb.from('despesa').select('id', { count: 'exact', head: true }).eq('scan_bizdocs', false),
     sb.from('projeto').select('id, nome').order('nome'),
     sb.from('parametro').select('valor').eq('chave', 'bizdocs_url').order('exercicio', { ascending: false }).limit(1).maybeSingle(),
     sb.from('pagamentos_socios_nome').select('nome').eq('exercicio', ano).maybeSingle(),
     sb.from('despesa').select('id', { count: 'exact', head: true }).eq('possivel_investimento', true),
-    sb.from('despesa').select('id, tipo, total').or('and(tipo.eq.adiantamento,reembolsado_em.is.null),and(tipo.eq.por_pagar,pago_em.is.null)'),
+    comoColab ? sb.from('despesa').select('id, tipo, total').not('projeto_id', 'is', null).eq('tratamento', 'corrente').or('and(tipo.eq.adiantamento,reembolsado_em.is.null),and(tipo.eq.por_pagar,pago_em.is.null)')
+      : sb.from('despesa').select('id, tipo, total').or('and(tipo.eq.adiantamento,reembolsado_em.is.null),and(tipo.eq.por_pagar,pago_em.is.null)'),
   ]);
   const adiantPend = (porPagarDb ?? []).filter((d) => d.tipo === 'adiantamento'), porPagarPend = (porPagarDb ?? []).filter((d) => d.tipo === 'por_pagar');
   const somaT = (l: { total: unknown }[]) => l.reduce((a, d) => a + num(d.total), 0);

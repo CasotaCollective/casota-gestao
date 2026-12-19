@@ -5,6 +5,7 @@ import { hojeLisboa } from '@/lib/datas';
 import { eur, num } from '@/lib/formato';
 import { carregarExercicio, previsaoFimDoAno } from '@/lib/exercicio';
 import { OutrosProveitos } from './OutrosProveitos';
+import { Previsao } from './Previsao';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const pct = (x: number) => `${String(Math.round(x * 10000) / 100).replace('.', ',')}%`;
@@ -116,23 +117,8 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
           {prev && (
             <section className="card">
               <h2>Previsão para o fim de {ano}</h2>
-              <p className="small muted" style={{ marginTop: 0 }}>Quanto deve dar o ano quando os projetos adjudicados estiverem todos faturados: o que já está lançado, mais o que falta faturar, menos o que esses orçamentos ainda preveem gastar.</p>
-              <div className="orc-res">
-                <span>Resultado com o que já está lançado (fixas e amortizações do ano todo)</span><b className="n">{eur(prev.base.resultado)}</b>
-                <span>+ Ainda por faturar nos projetos adjudicados e não fechados</span><b className="n">{eur(prev.porFaturar)}</b>
-                <span>− Gastos de produção desses orçamentos ainda por lançar</span><b className="n">{eur(prev.despesasPorFazer)}</b>
-                <span className="sep">Resultado previsto antes de IRC</span><b className={`n sep ${prev.resultado < 0 ? 'erro' : ''}`}>{eur(prev.resultado)}</b>
-                <span>IRC e derrama previstos</span><b className="n">{eur(prev.irc.total)}</b>
-                <span><b>Resultado líquido previsto</b></span><b className={`n ${prev.liquido < 0 ? 'erro' : 'ok'}`}>{eur(prev.liquido)}</b>
-              </div>
-              <p className="small muted" style={{ marginBottom: 0 }}>Usa as despesas fixas e as amortizações do ano todo. As despesas previstas só existem para os orçamentos feitos na app. {prev.irc.aPagar !== prev.irc.total ? <>Saldo de IRC previsto a pagar, depois dos pagamentos por conta: <b>{eur(prev.irc.aPagar)}</b>.</> : null}</p>
-              {prev.projetos.length > 0 && (
-                <details open={prev.projetos.length <= 8} style={{ marginTop: 8 }}><summary className="small" style={{ cursor: 'pointer' }}>Os {prev.projetos.length} projetos que contam na previsão</summary>
-                  <table className="small" style={{ marginTop: 6 }}><tbody>
-                    {prev.projetos.map((p) => <tr key={p.id}><td><Link href={`/projetos/${encodeURIComponent(p.id)}`}>{p.nome}</Link></td><td className="r n">{eur(p.porFaturar)}{p.despesasPorFazer > 0.01 && <div className="muted">− {eur(p.despesasPorFazer)}</div>}</td></tr>)}
-                  </tbody></table>
-                </details>
-              )}
+              <p className="small muted" style={{ marginTop: 0 }}>Quanto deve dar o ano: o que já está lançado, mais o que ainda se vai faturar até 31 de dezembro nos projetos adjudicados, menos o que esses orçamentos ainda preveem gastar.</p>
+              <Previsao ano={ano} base={prev.base.resultado} taxas={t} projetos={prev.projetos} />
             </section>
           )}
           <section className="card">
