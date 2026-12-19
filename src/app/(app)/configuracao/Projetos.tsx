@@ -1,9 +1,10 @@
 'use client';
 import { useMemo, useState, useTransition } from 'react';
 import { mudarEstadoProjeto, renomearProjetoConfig, novoProjetoConfig, novaAtividadeConfig } from './actions';
+import { CorProjeto } from '../projetos/[id]/CorProjeto';
 import { normalizar } from '@/lib/pesquisa';
 
-type Proj = { id: string; nome: string; estado: string; exercicio_origem: number };
+type Proj = { id: string; nome: string; estado: string; exercicio_origem: number; cor?: string | null };
 const ESTADOS: [string, string][] = [['sem_orcamento', 'Sem orçamento'], ['em_orcamento', 'Em orçamento'], ['adjudicado', 'Adjudicado'], ['em_producao', 'Em produção'], ['concluido', 'Concluído'], ['cancelado', 'Cancelado']];
 const naLista = (e: string) => e !== 'concluido' && e !== 'cancelado';
 
@@ -21,7 +22,7 @@ function Linha({ p }: { p: Proj }) {
         {editar
           ? <div style={{ display: 'flex', gap: 6 }}><input value={nome} autoFocus onChange={(e) => setNome(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') guardarNome(); if (e.key === 'Escape') { setNome(p.nome); setEditar(false); } }} />
               <button className="btn sm pri" disabled={pend} onClick={guardarNome}>Guardar</button><button className="btn sm" onClick={() => { setNome(p.nome); setEditar(false); }}>Cancelar</button></div>
-          : <><strong>{nome}</strong> <button className="lnk" style={{ fontSize: 13, marginLeft: 6 }} onClick={() => setEditar(true)}>Mudar nome</button></>}
+          : <><CorProjeto id={p.id} cor={p.cor ?? null} /><strong>{nome}</strong> <button className="lnk" style={{ fontSize: 13, marginLeft: 6 }} onClick={() => setEditar(true)}>Mudar nome</button></>}
         <div className="small muted">{p.id}</div>
         {erro && <div className="erro small">{erro}</div>}
       </td>

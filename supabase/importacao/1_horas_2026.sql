@@ -1,9 +1,8 @@
 -- Importação de 2026 · 1/3 · Horas (4194 registos, 26 pagamentos/acertos do banco, 9 ofertas de horas)
 -- Gerado por scripts/importacao/gerar_sql.py a partir dos Excel oficiais. Pode correr mais do que uma vez.
+-- Nunca apaga nem substitui o que foi registado ou corrigido na app. Do Excel só entram os dias antes de 2026-12-21
+-- (e as férias/feriados já marcados depois); a partir daí as horas registam-se só na app.
 begin;
-
--- Limpeza dos testes feitos na app antes de 4 de janeiro de 2027
-delete from registo_horas where origem = 'app' and data < '2027-01-04';
 
 -- Projetos da lista mestra do Excel que ainda não existem na app (criados durante dezembro)
 insert into projeto (id, nome, exercicio_origem, tipo, estado)
@@ -86,8 +85,8 @@ where not exists (select 1 from projeto p where p.id = v.id)
   and not exists (select 1 from projeto p where p.nome_norm = public.normalizar(v.nome))
   and not exists (select 1 from projeto_alias a where a.texto_norm = public.normalizar(v.nome));
 
--- substitui só o que veio do Excel (o que foi registado na app pelos sócios fica)
-delete from registo_horas where origem = 'migracao_2026';
+-- substitui só o que veio do Excel e não foi mexido na app
+delete from registo_horas where origem = 'migracao_2026' and atualizado_por is null;
 delete from movimento_banco where data between '2026-01-01' and '2026-12-31' and criado_por is null;
 delete from horas_oferecidas where motivo like '%(2026-%' and criado_por is null;
 
@@ -4309,7 +4308,8 @@ select p.id, i.data, sum(i.horas),
        case when a.projeto_id is not null then i.fase end,
        nullif(string_agg(distinct i.tarefa, ' · '), ''), 'migracao_2026'
 from imp_horas i join pessoa p on p.nome = i.pessoa join imp_alvo a on a.projeto = i.projeto
-group by p.id, i.data, a.projeto_id, a.atividade_id, case when a.projeto_id is not null then i.fase end;
+group by p.id, i.data, a.projeto_id, a.atividade_id, case when a.projeto_id is not null then i.fase end
+on conflict do nothing;   -- se a app já tem esse bloco (mesma pessoa, dia, projeto e fase), fica o da app
 
 insert into movimento_banco (pessoa_id, data, horas, tipo)
 select p.id, v.data::date, v.horas, v.tipo from (values
@@ -4359,5 +4359,9 @@ from (values
 select 'registos de horas' as o_que, count(*)::text as quantos from registo_horas where origem = 'migracao_2026'
 union all select 'total de horas', to_char(sum(horas), 'FM999999D00') from registo_horas where origem = 'migracao_2026'
 union all select 'pagamentos/acertos do banco', count(*)::text from movimento_banco where data between '2026-01-01' and '2026-12-31' and criado_por is null
-union all select 'ofertas de horas', count(*)::text from horas_oferecidas where motivo like '%(2026-%' and criado_por is null;
+union all select 'ofertas de horas', count(*)::text from horas_oferecidas where motivo like '%(2026-%' and criado_por is null
+union all select 'ATENÇÃO · dias com horas da app e do Excel (ver se não estão em duplicado)', coalesce(string_agg(x, ' | '), '—') from (
+  select p.nome || ' ' || to_char(r.data, 'DD/MM') x from registo_horas r join pessoa p on p.id = r.pessoa_id
+  where r.data < '2026-12-21' and r.origem = 'app' and exists (select 1 from registo_horas m where m.pessoa_id = r.pessoa_id and m.data = r.data and m.origem = 'migracao_2026')
+  group by p.nome, r.data order by r.data) d;
 commit;

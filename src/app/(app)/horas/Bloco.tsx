@@ -2,7 +2,7 @@
 import { useState, useTransition } from 'react';
 import { editarBloco, apagarBloco } from './actions';
 
-export function Bloco({ b, editavel }: { b: { id: number; nome: string; fase: string | null; horas: number; tarefa: string | null; atividade: boolean }; editavel: boolean }) {
+export function Bloco({ b, editavel }: { b: { id: number; nome: string; fase: string | null; horas: number; tarefa: string | null; atividade: boolean; cor?: string | null }; editavel: boolean }) {
   const [edit, setEdit] = useState(false);
   const [horas, setHoras] = useState(String(b.horas).replace('.', ','));
   const [tarefa, setTarefa] = useState(b.tarefa ?? '');
@@ -16,9 +16,9 @@ export function Bloco({ b, editavel }: { b: { id: number; nome: string; fase: st
   const apagar = () => { if (confirm('Apagar este bloco de horas?')) start(async () => { const r = await apagarBloco(b.id); if (r.erro) setErro(r.erro); }); };
 
   return (
-    <div className="bloco">
+    <div className="bloco" style={{ borderLeftColor: b.cor ?? 'var(--line)' }}>
       <div>
-        <b>{b.nome}</b> {b.fase && <span className="tag">{b.fase}</span>} {b.atividade && <span className="tag">interno</span>}
+        <b>{b.cor && <span className="ponto" style={{ background: b.cor }} />}{b.nome}</b> {b.fase && <span className="tag">{b.fase}</span>} {b.atividade && <span className="tag">interno</span>}
         {!edit && b.tarefa && <div className="t">{b.tarefa}</div>}
       </div>
       <div className="n" style={{ textAlign: 'right' }}>

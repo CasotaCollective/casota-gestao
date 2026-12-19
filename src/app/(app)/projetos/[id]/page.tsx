@@ -4,6 +4,9 @@ import { sessao, eSocio } from '@/lib/sessao';
 import { eur, h, num } from '@/lib/formato';
 import { curta } from '@/lib/datas';
 import { orcados, numeros, resultado, ESTADO_PROJ } from '@/lib/projetos';
+import { redirect } from 'next/navigation';
+import { SeccoesProducao, SECS_PRODUCAO } from '../../producao/[id]/Seccoes';
+import { CorProjeto } from './CorProjeto';
 
 const FASES = ['Pré-produção', 'Produção', 'Pós-produção'];
 const hn = (x: number) => new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 2 }).format(x);
@@ -15,12 +18,22 @@ const dif = (real: number, prev: number | null, inverso = false) => {
   return <span className={mau ? 'alerta' : 'ok'}>{d > 0 ? '+' : '−'}{eur(Math.abs(d)).replace('€', '').trim()}</span>;
 };
 
-export default async function FichaProjeto({ params }: { params: Promise<{ id: string }> }) {
+export default async function FichaProjeto({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ sec?: string }> }) {
   const id = decodeURIComponent((await params).id);
+  const sec = (await searchParams).sec ?? 'numeros';
   const { sb, pessoa } = await sessao();
-  if (!eSocio(pessoa)) return <div className="card"><p className="muted">A ficha de projeto só está disponível para os sócios.</p></div>;
+  if (!eSocio(pessoa)) {
+    if (pessoa && ['colaboradora', 'producao'].includes(pessoa.perfil)) redirect(`/producao/${encodeURIComponent(id)}${sec !== 'numeros' ? `?sec=${sec}` : ''}`);
+    return <div className="card"><p className="muted">A ficha de projeto só está disponível para os sócios.</p></div>;
+  }
+  const base = `/projetos/${encodeURIComponent(id)}`;
+  if (sec !== 'numeros') {
+    const { data: p } = await sb.from('projeto').select('id, nome, estado, cor, drive_url, cliente(nome)').eq('id', id).maybeSingle();
+    if (!p) return <div className="card"><h1>Projeto não encontrado</h1><p className="muted">{id}</p><Link href="/projetos">Voltar aos projetos</Link></div>;
+    return <>{cabecalho(p, null, base, sec)}<SeccoesProducao sb={sb} id={id} sec={sec} base={base} /></>;
+  }
   const [{ data: p }, orc, nums, { data: hp }, { data: ofertas }, { data: desp }, { data: fats }, { data: outros }, { data: orcs }, { data: permutas }] = await Promise.all([
-    sb.from('projeto').select('id, nome, estado, exercicio_origem, tipo, cliente(nome)').eq('id', id).maybeSingle(),
+    sb.from('projeto').select('id, nome, estado, exercicio_origem, tipo, cor, drive_url, cliente(nome)').eq('id', id).maybeSingle(),
     orcados(sb, id), numeros(sb, id),
     sb.rpc('horas_projeto', { p_projeto: id }),
     sb.from('horas_oferecidas').select('id, horas, motivo, data, pessoa(nome)').eq('projeto_id', id),
@@ -32,8 +45,6 @@ export default async function FichaProjeto({ params }: { params: Promise<{ id: s
   ]);
   if (!p) return <div className="card"><h1>Projeto não encontrado</h1><p className="muted">{id}</p><Link href="/projetos">Voltar aos projetos</Link></div>;
   const o = orc.get(id), n = nums.get(id), r = resultado(o, n);
-  const est = ESTADO_PROJ[p.estado] ?? { nome: p.estado, cls: '' };
-  const cliente = (Array.isArray(p.cliente) ? p.cliente[0] : p.cliente) as { nome: string } | null;
 
   // horas por pessoa e fase
   const pessoas = new Map<string, { nome: string; fases: number[]; outras: number; horas: number; custo: number }>();
@@ -58,19 +69,11 @@ export default async function FichaProjeto({ params }: { params: Promise<{ id: s
 
   return (
     <>
-      <div className="cab">
-        <div>
-          <div className="small"><Link href="/projetos">← Projetos</Link></div>
-          <h1>{p.nome} <span className={`tag ${est.cls}`} style={{ verticalAlign: 'middle' }}>{est.nome}</span></h1>
-          <div className="muted small">{p.id}{cliente ? ` · ${cliente.nome}` : ''}{n?.primeira ? ` · horas de ${curta(n.primeira)} a ${curta(n.ultima!)}` : ''}</div>
-        </div>
-        <div className="chips">
-          <Link className="chip" href={`/horas/analise?ver=projetos&projeto=${encodeURIComponent(id)}&ano=${(n?.primeira ?? String(p.exercicio_origem)).slice(0, 4)}`}>Horas</Link>
-          <Link className="chip" href={`/despesas?projeto=${encodeURIComponent(id)}&ano=${p.exercicio_origem}`}>Despesas</Link>
-          {versoes[0] && <Link className="chip" href={`/orcamentos/${encodeURIComponent(versoes[0].orcamento)}`}>Orçamento</Link>}
-        </div>
-      </div>
-
+      {cabecalho(p, n?.primeira ? `horas de ${curta(n.primeira)} a ${curta(n.ultima!)}` : null, base, sec, [
+        <Link key="h" className="chip" href={`/horas/analise?ver=projetos&projeto=${encodeURIComponent(id)}&ano=${(n?.primeira ?? String(p.exercicio_origem)).slice(0, 4)}`}>Horas</Link>,
+        <Link key="d" className="chip" href={`/despesas?projeto=${encodeURIComponent(id)}&ano=${p.exercicio_origem}`}>Despesas</Link>,
+        versoes[0] ? <Link key="o" className="chip" href={`/orcamentos/${encodeURIComponent(versoes[0].orcamento)}`}>Orçamento</Link> : null,
+      ])}
       <div className="stats">
         <div className="card stat"><span className="muted small">Adjudicado</span><b className="n">{o?.venda != null ? eur(o.venda) : '—'}</b>
           <span className="small muted">{o?.fonte === 'app' ? `${o.versoes.map((v) => v.id).join(', ')}` : o?.fonte === 'excel' ? 'previsto no Excel de 2026' : 'sem orçamento adjudicado'}</span></div>
@@ -149,6 +152,33 @@ export default async function FichaProjeto({ params }: { params: Promise<{ id: s
           </table>
           {(outros ?? []).length > 0 && <p className="small muted" style={{ marginBottom: 0 }}>Apoio associado (já contado nos outros proveitos do Exercício, não soma aqui): {(outros ?? []).map((x) => `${x.descricao}${x.entidade ? ` (${x.entidade})` : ''} ${eur(num(x.valor))}`).join('; ')}.</p>}
         </section>
+      </div>
+    </>
+  );
+}
+
+type Cab = { id: string; nome: string; estado: string; cor?: string | null; drive_url?: string | null; cliente?: unknown };
+/** Cabeçalho da ficha: nome, estado, cor e separadores (Números + produção). */
+function cabecalho(p: Cab, info: string | null, base: string, sec: string, extra: React.ReactNode[] = []) {
+  const est = ESTADO_PROJ[p.estado] ?? { nome: p.estado, cls: '' };
+  const cliente = (Array.isArray(p.cliente) ? p.cliente[0] : p.cliente) as { nome: string } | null;
+  return (
+    <>
+      <div className="cab">
+        <div>
+          <div className="small"><Link href="/projetos">← Projetos</Link></div>
+          <h1><CorProjeto id={p.id} cor={p.cor ?? null} />{p.nome} <span className={`tag ${est.cls}`} style={{ verticalAlign: 'middle' }}>{est.nome}</span></h1>
+          <div className="muted small">{[p.id, cliente?.nome, info].filter(Boolean).join(' · ')}</div>
+        </div>
+        <div className="chips">
+          {extra}
+          {p.drive_url && <a className="chip" href={p.drive_url} target="_blank" rel="noreferrer">Pasta no Drive</a>}
+        </div>
+      </div>
+      <div className="chips separadores">
+        <Link className={`chip ${sec === 'numeros' ? 'on' : ''}`} href={base}>Números</Link>
+        <span className="sep-v" aria-hidden />
+        {SECS_PRODUCAO.map(([k, t]) => <Link key={k} className={`chip ${sec === k ? 'on' : ''}`} href={`${base}?sec=${k}`}>{t}</Link>)}
       </div>
     </>
   );

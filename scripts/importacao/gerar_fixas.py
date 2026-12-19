@@ -22,18 +22,26 @@ for x in d['variaveis']:
 vals = ',\n'.join('(' + ', '.join(q(c) for c in l) + ')' for l in linhas)
 rvals = ',\n'.join('(' + ', '.join(q(c) for c in r) + ')' for r in reais)
 sql = f"""-- Importação de 2026 · 5 · Despesas fixas e pessoal ({len(linhas)} linhas, {len(reais)} valores reais mensais). Pode correr mais do que uma vez.
+-- Nunca apaga nem substitui linhas (ou valores reais) mexidas na app.
 begin;
-delete from despesa_fixa where origem = 'migracao_2026';
+create temp table fix_manter on commit drop as
+select f.id from despesa_fixa f where f.origem = 'migracao_2026'
+  and (f.editado_na_app is not null or exists (select 1 from despesa_fixa_valor v where v.fixa_id = f.id and v.editado_na_app is not null));
+delete from despesa_fixa_valor where fixa_id in (select id from despesa_fixa where origem = 'migracao_2026' and id not in (select id from fix_manter));
+delete from despesa_fixa where origem = 'migracao_2026' and id not in (select id from fix_manter);
 insert into despesa_fixa (grupo, categoria, descricao, pessoas, n_pessoas, periodicidade, valor, inicio, fim, sujeito_ss, taxa_ss, taxa_ss_fim, observacoes, origem, criado_por)
 select grupo, categoria, descricao, pessoas, n::numeric, periodicidade, valor::numeric, inicio::date, fim::date, ss::boolean, taxa::numeric,
   case when taxa::numeric = 0.11875 then '2031-06-30'::date end, obs, 'migracao_2026', null from (values
 {vals}
-) as v(grupo, categoria, descricao, pessoas, n, periodicidade, valor, inicio, fim, ss, taxa, obs);
+) as v(grupo, categoria, descricao, pessoas, n, periodicidade, valor, inicio, fim, ss, taxa, obs)
+where not exists (select 1 from despesa_fixa f where f.id in (select id from fix_manter) and f.grupo = v.grupo and f.categoria = v.categoria
+                  and f.descricao = v.descricao and f.inicio = v.inicio::date);
 insert into despesa_fixa_valor (fixa_id, mes, valor)
 select f.id, v.mes::date, v.valor::numeric from (values
 {rvals}
 ) as v(categoria, descricao, mes, valor)
-join despesa_fixa f on f.origem = 'migracao_2026' and f.categoria = v.categoria and f.descricao = v.descricao and f.periodicidade = 'mensal' and f.sujeito_ss = false and f.grupo = 'pessoal';
+join despesa_fixa f on f.origem = 'migracao_2026' and f.categoria = v.categoria and f.descricao = v.descricao and f.periodicidade = 'mensal' and f.sujeito_ss = false and f.grupo = 'pessoal'
+  and f.id not in (select id from fix_manter);
 select 'linhas de despesas fixas e pessoal' as o_que, count(*)::text as quantos from despesa_fixa where origem = 'migracao_2026'
 union all select 'valores reais mensais', count(*)::text from despesa_fixa_valor where fixa_id in (select id from despesa_fixa where origem = 'migracao_2026');
 commit;

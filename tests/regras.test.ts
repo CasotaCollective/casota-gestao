@@ -136,3 +136,27 @@ describe('ativos vendidos ou abatidos', () => {
     expect(acumuladaGestao(a, 2029)).toBeCloseTo(1500, 2);
   });
 });
+
+describe('passagem de dezembro de 2026 e semanas reduzidas', async () => {
+  const { bancoDeHoras, fechoMensal, semanasDoMes, metaSemana } = await import('../src/domain/horas');
+  const R = { horasSemana: 35, limiteBanco: 21, valorHoraAcimaLimite: 5, valorHoraFimDeSemana: 10, semanasReduzidas: { '2026-02-02': 20, '2026-02-09': 20 } };
+  it('semanas de fevereiro de 2026 contam 20 h, as outras 35 h', () => {
+    expect(metaSemana('2026-02-02', R)).toBe(20); expect(metaSemana('2026-02-16', R)).toBe(35);
+    const regs = [{ pessoa: 'm', data: '2026-02-03', horas: 21.75 }, { pessoa: 'm', data: '2026-02-17', horas: 35 }];
+    expect(bancoDeHoras(regs, [], 'm', 2026, '2026-03-02', R).saldo).toBeCloseTo(1.75, 2);
+  });
+  it('a semana de 28/12/2026 a 3/1/2027 é de dezembro e entra no banco de 2026', () => {
+    expect(semanasDoMes('2026-12')).toEqual(['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28']);
+    expect(semanasDoMes('2027-01')).toEqual(['2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25']);
+    const regs = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01'].map((d) => ({ pessoa: 'm', data: d, horas: 8 }));
+    const banco = bancoDeHoras(regs, [], 'm', 2026, '2027-01-04', R, '2027-01-04');
+    expect(banco.saldo).toBe(5);                       // 40 h − 35 h
+    const f = fechoMensal(regs, 'm', '2026-12', banco.saldo, 0, R);
+    expect(f.horasMes).toBe(40); expect(f.extraSemanal).toBe(5);
+    expect(fechoMensal(regs, 'm', '2027-01', 0, 0, R).horasMes).toBe(0);
+  });
+  it('o fim de semana de 2–3/1/2027 paga-se no fecho de dezembro', () => {
+    const regs = [{ pessoa: 'm', data: '2027-01-02', horas: 4 }];
+    expect(fechoMensal(regs, 'm', '2026-12', 0, 0, R).horasFimDeSemana).toBe(4);
+  });
+});

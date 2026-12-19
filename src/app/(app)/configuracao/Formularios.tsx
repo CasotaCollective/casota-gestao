@@ -67,7 +67,7 @@ export function NomeSocios({ ano, inicial }: { ano: number; inicial: string }) {
   );
 }
 
-export function Pessoa({ p: inicial }: { p: { id?: string; nome: string; email: string; perfil: string; ativo: boolean } }) {
+export function Pessoa({ p: inicial, acesso }: { p: { id?: string; nome: string; email: string; perfil: string; ativo: boolean }; acesso?: string }) {
   const [v, setV] = useState(inicial);
   const { p, correr, aviso } = useAcao();
   return (
@@ -77,6 +77,7 @@ export function Pessoa({ p: inicial }: { p: { id?: string; nome: string; email: 
       <td><select value={v.perfil} onChange={(e) => setV({ ...v, perfil: e.target.value })}>
         <option value="socio">Sócio (vê tudo)</option><option value="colaboradora">Colaborador(a)</option><option value="producao">Produção</option><option value="leitura">Só leitura</option></select></td>
       <td><label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={v.ativo} onChange={(e) => setV({ ...v, ativo: e.target.checked })} style={{ width: 'auto' }} /> ativa</label></td>
+      <td className={`small ${acesso === 'ainda não entrou' ? 'alerta' : 'muted'}`} style={{ whiteSpace: 'nowrap' }}>{acesso}</td>
       <td><button className="btn sm" disabled={p} onClick={() => correr(() => guardarPessoa(v))}>{v.id ? 'Guardar' : 'Acrescentar'}</button> {aviso}</td>
     </tr>
   );
@@ -96,6 +97,34 @@ export function NovaCategoria() {
     <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}>
       <input value={nome} onChange={(e) => setNome(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); criar(); } }} placeholder="Nova categoria, ex.: Formação" style={{ maxWidth: 260 }} />
       <button className="btn sm" disabled={p || !nome.trim()} onClick={criar}>+ Acrescentar categoria</button>{aviso}
+    </div>
+  );
+}
+
+/** Semanas com horário reduzido (segunda-feira da semana + horas que conta), guardadas por ano. */
+export function SemanasReduzidas({ ano, inicial }: { ano: number; inicial: { semana: string; horas: string }[] }) {
+  const [ls, setLs] = useState(inicial);
+  const { p, correr, aviso } = useAcao();
+  const segunda = (d: string) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
+  const guardar = () => correr(async () => {
+    const obj: Record<string, number> = {};
+    for (const l of ls) if (l.semana && l.semana.startsWith(String(ano)) && Number.isFinite(n(l.horas))) obj[segunda(l.semana)] = n(l.horas);
+    return guardarParametros(ano, { semanas_reduzidas: obj });
+  });
+  return (
+    <div className="form">
+      {ls.map((l, i) => (
+        <div className="lin" key={i} style={{ alignItems: 'end' }}>
+          <div className="campo"><span className="rot">Semana de</span><EscolherData valor={l.semana || `${ano}-01-01`} onChange={(v) => setLs(ls.map((x, j) => (j === i ? { ...x, semana: segunda(v) } : x)))} /></div>
+          <div className="campo"><span className="rot">Horas que conta</span><input inputMode="decimal" value={l.horas} onChange={(e) => setLs(ls.map((x, j) => (j === i ? { ...x, horas: e.target.value } : x)))} /></div>
+          <button className="lnk erro small" onClick={() => setLs(ls.filter((_, j) => j !== i))}>Tirar</button>
+        </div>
+      ))}
+      {!ls.length && <p className="small muted" style={{ margin: 0 }}>Nenhuma.</p>}
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <button className="btn sm" onClick={() => setLs([...ls, { semana: '', horas: '20' }])}>+ Semana</button>
+        <button className="btn pri sm" disabled={p} onClick={guardar}>Guardar para {ano}</button>{aviso}
+      </div>
     </div>
   );
 }

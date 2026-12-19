@@ -1,5 +1,7 @@
 -- Importação de 2026 · 2/3 · Despesas (1042 lançamentos). Todas entram com o scan BizDocs marcado como enviado.
 -- Gerado por scripts/importacao/gerar_sql.py a partir dos Excel oficiais. Pode correr mais do que uma vez.
+-- Nunca apaga nem substitui despesas lançadas ou corrigidas na app (nem os ativos criados ou mexidos na app).
+-- Despesas registadas no Excel a partir de 2026-12-21 não entram: a partir daí lançam-se só na app.
 begin;
 
 -- Projetos da lista mestra do Excel que ainda não existem na app (criados durante dezembro)
@@ -83,9 +85,15 @@ where not exists (select 1 from projeto p where p.id = v.id)
   and not exists (select 1 from projeto p where p.nome_norm = public.normalizar(v.nome))
   and not exists (select 1 from projeto_alias a where a.texto_norm = public.normalizar(v.nome));
 
-delete from despesa where id like 'D-2026-%' and criado_por is not null;   -- despesas de 2026 lançadas na app = testes (2026 fica no Excel)
-delete from ativo where despesa_id in (select id from despesa where id like 'MIG-%' or id like 'DESP%');
-delete from despesa where id like 'MIG-%' or id like 'DESP%';
+create temp table imp_manter on commit drop as
+select id from despesa where (id like 'MIG-%' or id like 'DESP%') and editado_na_app is not null;
+create temp table imp_ligacoes on commit drop as
+select id as ativo, despesa_id from ativo where (criado_por is not null or editado_na_app is not null)
+  and despesa_id in (select id from despesa where (id like 'MIG-%' or id like 'DESP%') and id not in (select id from imp_manter));
+update ativo set despesa_id = null where id in (select ativo from imp_ligacoes);
+delete from ativo where criado_por is null and editado_na_app is null
+  and despesa_id in (select id from despesa where (id like 'MIG-%' or id like 'DESP%') and id not in (select id from imp_manter));
+delete from despesa where (id like 'MIG-%' or id like 'DESP%') and id not in (select id from imp_manter);
 
 insert into pessoa_externa (nome)
 select v.nome from (values ('André'), ('FBAC'), ('Outro'), ('Sandrine'), ('Sara (guarda-roupa)')) as v(nome)
@@ -1157,19 +1165,25 @@ select d.id, d.data, d.fornecedor, d.descricao, d.total, d.regime, d.liquido, d.
        (select p.id from pessoa p where p.nome = d.pessoa), (select x.id from pessoa_externa x where x.nome = d.externo order by x.id limit 1),
        (select ip.projeto_id from imp_proj ip where ip.projeto is not distinct from d.projeto and ip.id_projeto is not distinct from d.id_projeto),
        true, d.reembolsado, d.tipo_documento, d.meio, d.subcategoria, d.observacoes, null
-from imp_desp d;
+from imp_desp d where d.id not in (select id from imp_manter);
+update ativo a set despesa_id = l.despesa_id from imp_ligacoes l where a.id = l.ativo and exists (select 1 from despesa d where d.id = l.despesa_id);
 -- despesas «por rever» no Excel (ex.: sem fatura nem pagamento): ficam registadas mas fora das contas
-update despesa set por_rever = true where (id like 'MIG-%' or id like 'DESP%') and observacoes like '%tipo no ficheiro de 2026: Por rever%';
+update despesa set por_rever = true where (id like 'MIG-%' or id like 'DESP%') and editado_na_app is null and observacoes like '%tipo no ficheiro de 2026: Por rever%';
 -- categorias com outra grafia (ex.: «alugueres») passam à forma da lista
-update despesa d set categoria = c.nome from categoria_despesa c where lower(d.categoria) = lower(c.nome) and d.categoria <> c.nome and (d.id like 'MIG-%' or d.id like 'DESP%');
+update despesa d set categoria = c.nome from categoria_despesa c where lower(d.categoria) = lower(c.nome) and d.categoria <> c.nome and (d.id like 'MIG-%' or d.id like 'DESP%') and d.editado_na_app is null;
 -- permutas decididas pelos sócios: despesa paga em trabalho para outro projeto (custo na origem, receita no destino, fora do exercício)
 update despesa set por_rever = false, compensa_projeto_id = 'PROJ-LEGACY-2026-0069',
   observacoes = 'Permuta: a Jenna não recebeu o cachet e usou-o para produzir connosco o videoclipe (YASMINNA - VIDEOCLIPE), a que juntou 1200 €.'
-where id = 'MIG-0717' and exists (select 1 from projeto where id = 'PROJ-LEGACY-2026-0069');
+where id = 'MIG-0717' and editado_na_app is null and exists (select 1 from projeto where id = 'PROJ-LEGACY-2026-0069');
 
 select 'despesas' as o_que, count(*)::text as quantos from despesa where id like 'MIG-%' or id like 'DESP%'
 union all select 'total c/ IVA', to_char(sum(total), 'FM9999999D00') from despesa where id like 'MIG-%' or id like 'DESP%'
 union all select 'custo líquido', to_char(sum(custo_liquido), 'FM9999999D00') from despesa where id like 'MIG-%' or id like 'DESP%'
 union all select 'pagamentos de sócios', count(*)::text from despesa where (id like 'MIG-%' or id like 'DESP%') and tipo = 'suportado_por_socio'
-union all select 'adiantamentos por reembolsar', count(*)::text from despesa where (id like 'MIG-%' or id like 'DESP%') and tipo = 'adiantamento' and reembolsado_em is null;
+union all select 'adiantamentos por reembolsar', count(*)::text from despesa where (id like 'MIG-%' or id like 'DESP%') and tipo = 'adiantamento' and reembolsado_em is null
+union all select 'mantidas como estão na app (corrigidas lá)', count(*)::text from imp_manter
+union all select 'ATENÇÃO · possíveis duplicados (lançadas na app e também no Excel)', coalesce(string_agg(x, ' | '), '—') from (
+  select a.id || ' = ' || m.id || ' (' || to_char(a.total, 'FM999990D00') || ' €)' x from despesa a join despesa m
+    on m.id like any (array['MIG-%', 'DESP%']) and m.total = a.total and abs(m.data - a.data) <= 3
+  where a.id not like 'MIG-%' and a.id not like 'DESP%' and a.data < '2026-12-21') d;
 commit;

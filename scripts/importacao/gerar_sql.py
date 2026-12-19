@@ -35,17 +35,18 @@ where not exists (select 1 from projeto p where p.id = v.id)
   and not exists (select 1 from projeto_alias a where a.texto_norm = public.normalizar(v.nome));
 """) if PROJ_MESTRA else ''
 
-LIMPEZA = """
--- Limpeza dos testes feitos na app antes de 4 de janeiro de 2027
-delete from registo_horas where origem = 'app' and data < '2027-01-04';
-"""
+# A partir desta data tudo se regista só na app. Do Excel só entram os dias anteriores e as férias/feriados já marcados depois.
+CORTE = '2026-12-21'
+AUSENCIAS = re.compile(r'^(f[ée]rias|feriado)$', re.I)
 
 # ───────────────────────── 1. HORAS ─────────────────────────
 # nomes das horas que correspondem a categorias internas com outro nome
 SINONIMOS = {'GRAVAÇÕES THIS PAGE': 'THISPAGE - GRAVAÇÕES'}
-horas, banco, ofertas = [], [], []
+horas, banco, ofertas, ignoradas = [], [], [], []
 for h in dados['horas']:
     if h['horas'] is None or h['horas'] == 0: continue
+    if h['data'] >= CORTE and not (h['horas'] > 0 and AUSENCIAS.match((h['projeto'] or '').strip())):
+        ignoradas.append(h); continue
     proj = (h['projeto'] or '').strip()
     proj = SINONIMOS.get(proj.upper(), proj)
     if h['horas'] < 0:
@@ -59,10 +60,12 @@ for h in dados['horas']:
 
 sql_horas = f"""-- Importação de 2026 · 1/3 · Horas ({len(horas)} registos, {len(banco)} pagamentos/acertos do banco, {len(ofertas)} ofertas de horas)
 -- Gerado por scripts/importacao/gerar_sql.py a partir dos Excel oficiais. Pode correr mais do que uma vez.
+-- Nunca apaga nem substitui o que foi registado ou corrigido na app. Do Excel só entram os dias antes de {CORTE}
+-- (e as férias/feriados já marcados depois); a partir daí as horas registam-se só na app.
 begin;
-{LIMPEZA}{PROJETOS_NOVOS}
--- substitui só o que veio do Excel (o que foi registado na app pelos sócios fica)
-delete from registo_horas where origem = 'migracao_2026';
+{PROJETOS_NOVOS}
+-- substitui só o que veio do Excel e não foi mexido na app
+delete from registo_horas where origem = 'migracao_2026' and atualizado_por is null;
 delete from movimento_banco where data between '2026-01-01' and '2026-12-31' and criado_por is null;
 delete from horas_oferecidas where motivo like '%(2026-%' and criado_por is null;
 
@@ -91,7 +94,8 @@ select p.id, i.data, sum(i.horas),
        case when a.projeto_id is not null then i.fase end,
        nullif(string_agg(distinct i.tarefa, ' · '), ''), 'migracao_2026'
 from imp_horas i join pessoa p on p.nome = i.pessoa join imp_alvo a on a.projeto = i.projeto
-group by p.id, i.data, a.projeto_id, a.atividade_id, case when a.projeto_id is not null then i.fase end;
+group by p.id, i.data, a.projeto_id, a.atividade_id, case when a.projeto_id is not null then i.fase end
+on conflict do nothing;   -- se a app já tem esse bloco (mesma pessoa, dia, projeto e fase), fica o da app
 
 insert into movimento_banco (pessoa_id, data, horas, tipo)
 select p.id, v.data::date, v.horas, v.tipo from (values
@@ -108,7 +112,11 @@ from (values
 select 'registos de horas' as o_que, count(*)::text as quantos from registo_horas where origem = 'migracao_2026'
 union all select 'total de horas', to_char(sum(horas), 'FM999999D00') from registo_horas where origem = 'migracao_2026'
 union all select 'pagamentos/acertos do banco', count(*)::text from movimento_banco where data between '2026-01-01' and '2026-12-31' and criado_por is null
-union all select 'ofertas de horas', count(*)::text from horas_oferecidas where motivo like '%(2026-%' and criado_por is null;
+union all select 'ofertas de horas', count(*)::text from horas_oferecidas where motivo like '%(2026-%' and criado_por is null
+union all select 'ATENÇÃO · dias com horas da app e do Excel (ver se não estão em duplicado)', coalesce(string_agg(x, ' | '), '—') from (
+  select p.nome || ' ' || to_char(r.data, 'DD/MM') x from registo_horas r join pessoa p on p.id = r.pessoa_id
+  where r.data < '{CORTE}' and r.origem = 'app' and exists (select 1 from registo_horas m where m.pessoa_id = r.pessoa_id and m.data = r.data and m.origem = 'migracao_2026')
+  group by p.nome, r.data order by r.data) d;
 commit;
 """
 
@@ -130,8 +138,10 @@ def anos_de(desp):
             usados.add(a['codigo']); return a['vida'], a['codigo']
     return 3, None
 
-desp, externos, ligacoes = [], set(), []
+desp, externos, ligacoes, desp_ignoradas = [], set(), [], []
 for d in dados['despesas']:
+    if d.get('registado') and str(d['registado'])[:10] >= CORTE:
+        desp_ignoradas.append(d); continue
     data = d['data']; obs = [d['obs']] if d['obs'] else []
     if not data:
         if d['mes'] and d['ano']:
@@ -149,7 +159,7 @@ for d in dados['despesas']:
         externos.add(externo)
     if tipo not in ('adiantamento', 'suportado_por_socio'): pessoa = None
     proj_txt = (d['projeto'] or '').strip()
-    geral = tipo == 'suportado_por_socio' or re.fullmatch(r'(despesas gerais|pa[cç]o)', proj_txt, re.I) is not None
+    geral = tipo == 'suportado_por_socio' or re.fullmatch(r'(despesas gerais|pa[cç]o)', proj_txt, re.I) is not None   # pagamentos de sócios não são projeto
     investimento = d['tratamento'] == 'Investimento'
     anos, codigo = anos_de(d) if investimento else (None, None)
     if codigo: ligacoes.append((codigo, d['id']))
@@ -163,11 +173,19 @@ for d in dados['despesas']:
 
 sql_desp = f"""-- Importação de 2026 · 2/3 · Despesas ({len(desp)} lançamentos). Todas entram com o scan BizDocs marcado como enviado.
 -- Gerado por scripts/importacao/gerar_sql.py a partir dos Excel oficiais. Pode correr mais do que uma vez.
+-- Nunca apaga nem substitui despesas lançadas ou corrigidas na app (nem os ativos criados ou mexidos na app).
+-- Despesas registadas no Excel a partir de {CORTE} não entram: a partir daí lançam-se só na app.
 begin;
 {PROJETOS_NOVOS}
-delete from despesa where id like 'D-2026-%' and criado_por is not null;   -- despesas de 2026 lançadas na app = testes (2026 fica no Excel)
-delete from ativo where despesa_id in (select id from despesa where id like 'MIG-%' or id like 'DESP%');
-delete from despesa where id like 'MIG-%' or id like 'DESP%';
+create temp table imp_manter on commit drop as
+select id from despesa where (id like 'MIG-%' or id like 'DESP%') and editado_na_app is not null;
+create temp table imp_ligacoes on commit drop as
+select id as ativo, despesa_id from ativo where (criado_por is not null or editado_na_app is not null)
+  and despesa_id in (select id from despesa where (id like 'MIG-%' or id like 'DESP%') and id not in (select id from imp_manter));
+update ativo set despesa_id = null where id in (select ativo from imp_ligacoes);
+delete from ativo where criado_por is null and editado_na_app is null
+  and despesa_id in (select id from despesa where (id like 'MIG-%' or id like 'DESP%') and id not in (select id from imp_manter));
+delete from despesa where (id like 'MIG-%' or id like 'DESP%') and id not in (select id from imp_manter);
 
 insert into pessoa_externa (nome)
 select v.nome from (values {', '.join('(' + q(e) + ')' for e in sorted(externos))}) as v(nome)
@@ -197,21 +215,27 @@ select d.id, d.data, d.fornecedor, d.descricao, d.total, d.regime, d.liquido, d.
        (select p.id from pessoa p where p.nome = d.pessoa), (select x.id from pessoa_externa x where x.nome = d.externo order by x.id limit 1),
        (select ip.projeto_id from imp_proj ip where ip.projeto is not distinct from d.projeto and ip.id_projeto is not distinct from d.id_projeto),
        true, d.reembolsado, d.tipo_documento, d.meio, d.subcategoria, d.observacoes, null
-from imp_desp d;
+from imp_desp d where d.id not in (select id from imp_manter);
+update ativo a set despesa_id = l.despesa_id from imp_ligacoes l where a.id = l.ativo and exists (select 1 from despesa d where d.id = l.despesa_id);
 -- despesas «por rever» no Excel (ex.: sem fatura nem pagamento): ficam registadas mas fora das contas
-update despesa set por_rever = true where (id like 'MIG-%' or id like 'DESP%') and observacoes like '%tipo no ficheiro de 2026: Por rever%';
+update despesa set por_rever = true where (id like 'MIG-%' or id like 'DESP%') and editado_na_app is null and observacoes like '%tipo no ficheiro de 2026: Por rever%';
 -- categorias com outra grafia (ex.: «alugueres») passam à forma da lista
-update despesa d set categoria = c.nome from categoria_despesa c where lower(d.categoria) = lower(c.nome) and d.categoria <> c.nome and (d.id like 'MIG-%' or d.id like 'DESP%');
+update despesa d set categoria = c.nome from categoria_despesa c where lower(d.categoria) = lower(c.nome) and d.categoria <> c.nome and (d.id like 'MIG-%' or d.id like 'DESP%') and d.editado_na_app is null;
 -- permutas decididas pelos sócios: despesa paga em trabalho para outro projeto (custo na origem, receita no destino, fora do exercício)
 update despesa set por_rever = false, compensa_projeto_id = 'PROJ-LEGACY-2026-0069',
   observacoes = 'Permuta: a Jenna não recebeu o cachet e usou-o para produzir connosco o videoclipe (YASMINNA - VIDEOCLIPE), a que juntou 1200 €.'
-where id = 'MIG-0717' and exists (select 1 from projeto where id = 'PROJ-LEGACY-2026-0069');
+where id = 'MIG-0717' and editado_na_app is null and exists (select 1 from projeto where id = 'PROJ-LEGACY-2026-0069');
 
 select 'despesas' as o_que, count(*)::text as quantos from despesa where id like 'MIG-%' or id like 'DESP%'
 union all select 'total c/ IVA', to_char(sum(total), 'FM9999999D00') from despesa where id like 'MIG-%' or id like 'DESP%'
 union all select 'custo líquido', to_char(sum(custo_liquido), 'FM9999999D00') from despesa where id like 'MIG-%' or id like 'DESP%'
 union all select 'pagamentos de sócios', count(*)::text from despesa where (id like 'MIG-%' or id like 'DESP%') and tipo = 'suportado_por_socio'
-union all select 'adiantamentos por reembolsar', count(*)::text from despesa where (id like 'MIG-%' or id like 'DESP%') and tipo = 'adiantamento' and reembolsado_em is null;
+union all select 'adiantamentos por reembolsar', count(*)::text from despesa where (id like 'MIG-%' or id like 'DESP%') and tipo = 'adiantamento' and reembolsado_em is null
+union all select 'mantidas como estão na app (corrigidas lá)', count(*)::text from imp_manter
+union all select 'ATENÇÃO · possíveis duplicados (lançadas na app e também no Excel)', coalesce(string_agg(x, ' | '), '—') from (
+  select a.id || ' = ' || m.id || ' (' || to_char(a.total, 'FM999990D00') || ' €)' x from despesa a join despesa m
+    on m.id like any (array['MIG-%', 'DESP%']) and m.total = a.total and abs(m.data - a.data) <= 3
+  where a.id not like 'MIG-%' and a.id not like 'DESP%' and a.data < '{CORTE}') d;
 commit;
 """
 
@@ -253,17 +277,21 @@ for oid, vs in por_orc.items():
 at_rows = [(a['codigo'], a['descricao'], a['valor'], a['vida'], a['inicio'], a['acumTOC2025'], a['tipoPagamento'] == 'Suportado por sócio', bool(a.get('provisorio')), a['confirmada2026'])
            for a in ativos]
 
-bloco_ativos = f"""-- cadastro de ativos (amortizações de 2026)
-delete from amortizacao_confirmada where ativo_id in ({', '.join(q(a[0]) for a in at_rows)});
-delete from ativo where id in ({', '.join(q(a[0]) for a in at_rows)});
+bloco_ativos = f"""-- cadastro de ativos (amortizações de 2026); os ativos criados ou mexidos na app (confirmados, vendidos, corrigidos) ficam como estão
+create temp table at_manter on commit drop as
+select id from ativo where id in ({', '.join(q(a[0]) for a in at_rows)}) and (criado_por is not null or editado_na_app is not null
+  or exists (select 1 from amortizacao_confirmada c where c.ativo_id = ativo.id and c.editado_na_app is not null));
+delete from amortizacao_confirmada where ativo_id in ({', '.join(q(a[0]) for a in at_rows)}) and ativo_id not in (select id from at_manter);
+delete from ativo where id in ({', '.join(q(a[0]) for a in at_rows)}) and id not in (select id from at_manter);
 insert into ativo (id, descricao, valor, vida_anos, inicio, acumulada_toc_inicial, suportado_por_socio, provisorio)
 select id, descricao, valor::numeric, vida::numeric, inicio::date, acum::numeric, socio::boolean, prov::boolean from (values
 {valores([a[:8] for a in at_rows])}
-) as v(id, descricao, valor, vida, inicio, acum, socio, prov);
+) as v(id, descricao, valor, vida, inicio, acum, socio, prov) where v.id not in (select id from at_manter);
 insert into amortizacao_confirmada (ativo_id, exercicio, valor)
-select v.id, 2026, v.valor::numeric from (values {', '.join('(' + q(a[0]) + ', ' + q(a[8]) + ')' for a in at_rows if a[8] is not None) or "(null::text, null::numeric)"}) as v(id, valor) where v.id is not null;
+select v.id, 2026, v.valor::numeric from (values {', '.join('(' + q(a[0]) + ', ' + q(a[8]) + ')' for a in at_rows if a[8] is not None) or "(null::text, null::numeric)"}) as v(id, valor)
+where v.id is not null and v.id not in (select id from at_manter) on conflict do nothing;
 update ativo a set despesa_id = v.despesa from (values {', '.join('(' + q(c) + ', ' + q(d) + ')' for c, d in ligacoes) or "(null::text, null::text)"}) as v(ativo, despesa)
-where a.id = v.ativo and exists (select 1 from despesa d where d.id = v.despesa) and not exists (select 1 from ativo x where x.despesa_id = v.despesa);
+where a.id = v.ativo and a.id not in (select id from at_manter) and exists (select 1 from despesa d where d.id = v.despesa) and not exists (select 1 from ativo x where x.despesa_id = v.despesa);
 
 """
 
@@ -273,6 +301,8 @@ begin;
 -- reimportação limpa
 create temp table imp_ids (id text) on commit drop;
 insert into imp_ids values {', '.join('(' + q(o[0]) + ')' for o in orc_rows)};
+-- orçamentos mexidos na app (nova versão, linhas, estado) ficam como estão
+delete from imp_ids where id in (select orcamento_id from orcamento_versao where atualizado_por is not null);
 update orcamento_versao set estado = 'rascunho' where orcamento_id in (select id from imp_ids);
 delete from orcamento_linha where versao_id in (select id from orcamento_versao where orcamento_id in (select id from imp_ids));
 delete from orcamento_versao where orcamento_id in (select id from imp_ids);
@@ -293,16 +323,17 @@ update imp_orc i set projeto_id = coalesce(
   (select a.projeto_id from projeto_alias a where a.texto_norm = public.normalizar(i.projeto) limit 1));
 insert into projeto (nome, exercicio_origem, tipo, estado, cliente_id)
 select i.projeto, 2026, 'cliente', 'em_orcamento', (select c.id from cliente c where c.nome_norm = public.normalizar(i.cliente))
-from imp_orc i where i.projeto_id is null;
+from imp_orc i where i.projeto_id is null and i.id in (select id from imp_ids);
 update imp_orc i set projeto_id = (select p.id from projeto p where p.nome_norm = public.normalizar(i.projeto) limit 1) where i.projeto_id is null;
 
 insert into orcamento (id, projeto_id, cliente_id, criado_em, criado_por)
-select i.id, i.projeto_id, (select c.id from cliente c where c.nome_norm = public.normalizar(i.cliente)), i.criado, null from imp_orc i;
+select i.id, i.projeto_id, (select c.id from cliente c where c.nome_norm = public.normalizar(i.cliente)), i.criado, null from imp_orc i where i.id in (select id from imp_ids);
 
 create temp table imp_ver (id text, orcamento_id text, versao int, estado text, tipo text, modelo text, taxa_iva numeric, imprevistos numeric,
   desconto numeric, custo_hora numeric, origem text, motivo text, data_adj timestamptz, notas text, atualizado timestamptz) on commit drop;
 insert into imp_ver values
 {valores(ver_rows)};
+delete from imp_ver where orcamento_id not in (select id from imp_ids);
 -- primeiro em rascunho (para poder pôr as linhas), depois o estado verdadeiro
 insert into orcamento_versao (id, orcamento_id, opcao, versao, estado, tipo, modelo, taxa_iva, imprevistos_pct, desconto_pct, custo_hora, motivo, notas, atualizado_em, atualizado_por)
 select id, orcamento_id, 'A', versao, 'rascunho', tipo, modelo::modelo_financeiro, taxa_iva, imprevistos, desconto, custo_hora, motivo, notas, atualizado, null from imp_ver order by orcamento_id, versao;
@@ -315,7 +346,8 @@ select v.versao, v.ordem::int, (select s.id from servico_catalogo s where s.serv
        v.titular::text, v.meses::int, v.territorio::text
 from (values
 {valores(lin_rows)}
-) as v(versao, ordem, servico, papel, categoria, fase, tipo, unidade, equipa, quantidade, preco_tabela, preco, custo_ext, horas, titular, meses, territorio);
+) as v(versao, ordem, servico, papel, categoria, fase, tipo, unidade, equipa, quantidade, preco_tabela, preco, custo_ext, horas, titular, meses, territorio)
+where v.versao in (select id from imp_ver);
 
 update orcamento_versao v set estado = i.estado::estado_versao, data_adjudicacao = i.data_adj from imp_ver i where v.id = i.id;
 update projeto p set estado = 'adjudicado' where estado in ('sem_orcamento', 'em_orcamento')
@@ -340,13 +372,14 @@ prev_rows = [(x['id'], x['adjudicado'], x['horas'], x['pre'], x['prod'], x['pos'
 sql_gestao = f"""-- Importação de 2026 · 6 · Outros proveitos ({len(prov_rows)}), valores previstos por projeto ({len(prev_rows)}) e cadastro de ativos ({len(at_rows)}, dos quais {sum(1 for a in at_rows if a[7])} provisórios)
 -- Gerado por scripts/importacao/gerar_sql.py a partir do ficheiro de gestão financeira. Pode correr mais do que uma vez.
 begin;
-delete from outro_proveito where origem = 'migracao_2026';
+delete from outro_proveito where origem = 'migracao_2026' and editado_na_app is null;
 insert into outro_proveito (data, entidade, descricao, valor, observacoes, projeto_id, origem, criado_por)
 select v.data::date, v.entidade::text, v.descricao::text, v.valor::numeric, v.obs::text, (select p.id from projeto p where p.id = v.proj), 'migracao_2026', null from (values
 {valores(prov_rows)}
-) as v(data, entidade, descricao, valor, obs, proj);
+) as v(data, entidade, descricao, valor, obs, proj)
+where not exists (select 1 from outro_proveito o where o.origem = 'migracao_2026' and o.data = v.data::date and o.descricao = v.descricao::text);
 
-delete from projeto_previsto where origem = 'migracao_2026';
+delete from projeto_previsto where origem = 'migracao_2026' and editado_na_app is null;
 insert into projeto_previsto (projeto_id, adjudicado, horas_previstas, horas_pre, horas_prod, horas_pos, origem)
 select v.id, v.adj::numeric, v.horas::numeric, v.pre::numeric, v.prod::numeric, v.pos::numeric, 'migracao_2026' from (values
 {valores(prev_rows)}
@@ -365,3 +398,5 @@ for nome, txt in [('1_horas_2026.sql', sql_horas), ('2_despesas_2026.sql', sql_d
     open(os.path.join(OUT, nome), 'w').write(txt)
     print(nome, f'{len(txt) / 1024:.0f} KB')
 print('externos:', sorted(externos), '| investimentos ligados a ativos:', len(ligacoes))
+if ignoradas: print(f'ATENÇÃO: {len(ignoradas)} linhas de horas do Excel a partir de {CORTE} não entram (registar na app):', sorted({(h["pessoa"], h["data"]) for h in ignoradas}))
+if desp_ignoradas: print(f'ATENÇÃO: {len(desp_ignoradas)} despesas registadas no Excel a partir de {CORTE} não entram (lançar na app):', [(d["id"], d["registado"], d["total"]) for d in desp_ignoradas])

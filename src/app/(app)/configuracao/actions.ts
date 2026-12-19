@@ -5,7 +5,7 @@ import { sessao, eSocio } from '@/lib/sessao';
 async function socio() { const s = await sessao(); if (!eSocio(s.pessoa)) throw new Error('Só os sócios mudam a configuração.'); return s; }
 const ok = (e: { message: string } | null) => (e ? { erro: e.message } : (revalidatePath('/', 'layout'), {}));
 
-export async function guardarParametros(ano: number, valores: Record<string, number | string>): Promise<{ erro?: string }> {
+export async function guardarParametros(ano: number, valores: Record<string, number | string | Record<string, number>>): Promise<{ erro?: string }> {
   try {
     const { sb } = await socio();
     const linhas = Object.entries(valores).filter(([, v]) => v !== '' && v !== null).map(([chave, v]) => ({ exercicio: ano, chave, valor: typeof v === 'number' ? v : v }));

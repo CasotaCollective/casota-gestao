@@ -17,6 +17,17 @@ for r in wb['_CLASSIFICACAO_RECEITAS_SAFT'].iter_rows(min_row=2, values_only=Tru
     if r[7] == 'OUTRO_PROVEITO_FATURADO': outros.append(str(r[1]).strip())
     elif r[6] and r[7] == 'SERVICO_DE_PROJETO': ids_class.append((str(r[1]).strip(), r[6], None, r[5]))
 todas = [l for l in linhas if l[0] not in {x[0] for x in ids_class} | set(outros)] + ids_class + rep
+# repartições que o Excel fazia à mão (_AJUSTES_MANUAIS_PROJETOS) ou que vêm das linhas da própria fatura (iguais à migração 0023)
+CORRECOES = {
+    'FT 2026/32': [('PROJ-LEGACY-2026-0020', 700), ('PROJ-LEGACY-2026-0021', 300)],
+    'FT 2026/47': [('PROJ-LEGACY-2026-0009', 1350), ('PROJ-LEGACY-2026-0010', 250)],
+    'FT 2025/100': [('PROJ-LEGACY-2026-0060', 180)],
+    'FT 2026/51': [('PROJ-LEGACY-2026-0070', 150)],
+    'FT 2026/36': [('PROJ-2026-MANUAL-CASA-VARELA-NAPOLEAO', 3750)],
+    'FT 2026/52': [('PROJ-LEGACY-2026-0001', 1500), ('PROJ-LEGACY-2026-0002', 1000), ('PROJ-LEGACY-2026-0033', 500)],
+    'FT 2026/61': [('PROJ-LEGACY-2026-0025', 900)],
+}
+todas = [l for l in todas if l[0] not in CORRECOES] + [(ft, pid, None, v) for ft, partes in CORRECOES.items() for pid, v in partes]
 vals = ',\n'.join(f'({q(a)}, {q(b)}, {q(c)}, {q(d)})' for a, b, c, d in todas)
 sql = f"""-- Importação de 2026 · 4/4 · Faturação: atribuir as faturas de 2026 aos projetos ({len(todas)} atribuições)
 -- Corre DEPOIS de importar o SAF-T de 2026 na app (Faturação → Importar SAF-T). Não mexe em faturas já atribuídas na app.

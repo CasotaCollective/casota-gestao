@@ -43,7 +43,7 @@ export async function guardar(tabela: string, dados: Record<string, unknown>, id
     const d = limpar(tabela, dados);
     const { data, error } = id ? await sb.from(tabela).update(d).eq('id', id).select('id').single() : await sb.from(tabela).insert(d).select('id').single();
     if (error) return { erro: error.message };
-    revalidatePath('/producao', 'layout');
+    revalidatePath('/producao', 'layout'); revalidatePath('/projetos', 'layout');
     return { id: data.id as number };
   } catch (e) { return { erro: (e as Error).message }; }
 }
@@ -54,7 +54,7 @@ export async function apagar(tabela: string, id: number): Promise<{ erro?: strin
     const { sb } = await equipa();
     const { error } = await sb.from(tabela).delete().eq('id', id);
     if (error) return { erro: error.message };
-    revalidatePath('/producao', 'layout'); return {};
+    revalidatePath('/producao', 'layout'); revalidatePath('/projetos', 'layout'); return {};
   } catch (e) { return { erro: (e as Error).message }; }
 }
 
@@ -63,7 +63,7 @@ export async function ordenar(tabela: string, ids: number[]): Promise<{ erro?: s
     if (!CAMPOS[tabela]?.includes('ordem')) return { erro: 'Esta lista não se ordena.' };
     const { sb } = await equipa();
     for (let i = 0; i < ids.length; i++) await sb.from(tabela).update({ ordem: i + 1 }).eq('id', ids[i]);
-    revalidatePath('/producao', 'layout'); return {};
+    revalidatePath('/producao', 'layout'); revalidatePath('/projetos', 'layout'); return {};
   } catch (e) { return { erro: (e as Error).message }; }
 }
 
@@ -72,7 +72,7 @@ export async function dadosProjeto(projeto: string, drive: string, notas: string
     const { sb } = await equipa();
     const { error } = await sb.rpc('dados_producao', { p_projeto: projeto, p_drive: drive, p_notas: notas });
     if (error) return { erro: error.message };
-    revalidatePath('/producao', 'layout'); return {};
+    revalidatePath('/producao', 'layout'); revalidatePath('/projetos', 'layout'); return {};
   } catch (e) { return { erro: (e as Error).message }; }
 }
 
@@ -96,6 +96,6 @@ export async function duplicarCallsheet(id: number, data: string): Promise<{ err
     if (e2) return { erro: e2.message };
     const { data: ls } = await sb.from('callsheet_linha').select('horas, tarefa, equipa, ordem').eq('callsheet_id', id);
     if (ls?.length) { const { error } = await sb.from('callsheet_linha').insert(ls.map((l) => ({ ...l, callsheet_id: nova.id }))); if (error) return { erro: error.message }; }
-    revalidatePath('/producao', 'layout'); return {};
+    revalidatePath('/producao', 'layout'); revalidatePath('/projetos', 'layout'); return {};
   } catch (e) { return { erro: (e as Error).message }; }
 }

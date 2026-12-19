@@ -9,12 +9,12 @@ export default async function Guia() {
   const indice: [string, string, boolean][] = [['entrar', 'Entrar', true], ['horas', 'Horas', true], ['despesas', 'Despesas', true], ['producao', 'Produção', true], ['fecho', 'Fecho do mês', socio], ['orcamentos', 'Orçamentos', socio], ['paginas', 'Restantes páginas', socio], ['rotina', 'Rotina', true]];
   return (
     <>
-      <div className="cab"><div><h1>Guia da app</h1><div className="muted">A partir de 4 de janeiro de 2027, horas, despesas, orçamentos e produção registam-se só aqui. Cada registo fica num só sítio.</div></div></div>
+      <div className="cab"><div><h1>Guia da app</h1><div className="muted">A partir de 21 de dezembro de 2026, horas, despesas, orçamentos e produção registam-se só aqui. Os Excel ficam só para consulta.</div></div></div>
       <div className="chips" style={{ marginBottom: 16 }}>{indice.filter((x) => x[2]).map(([id, t]) => <a key={id} className="chip" href={`#${id}`}>{t}</a>)}</div>
 
       <S id="entrar" t="Entrar">
         <ol><li>Abrir a app no computador ou no telemóvel.</li><li>Escrever o email @casota.pt e carregar em entrar.</li><li>Abrir o email que chega de info@casota.pt e carregar no link. Não há palavra-passe.</li></ol>
-        <p>No telemóvel, guardar a página no ecrã principal (Partilhar → Adicionar ao ecrã principal) para abrir como uma app. O menu do topo muda conforme quem entra; no telemóvel desliza para o lado.</p>
+        <p>No telemóvel, guardar a página no ecrã principal (Partilhar → Adicionar ao ecrã principal) para abrir como uma app. O menu do topo tem dois grupos: o dia a dia (Horas, Despesas, Projetos, Produção, Orçamentos) e as <b>Finanças</b> (Faturação, Fixas, Exercício); a Configuração está ao lado do Guia. Muda conforme quem entra e, no telemóvel, desliza para o lado.</p>
         <table className="small"><tbody>
           <tr><td><b>Sócios</b></td><td>Tudo: horas de todos, projetos, produção, orçamentos, faturação, despesas, fixas, exercício, ativos e configuração.</td></tr>
           <tr><td><b>Colaboradora</b></td><td>As suas horas e o saldo do banco, lançar despesas, ver as despesas dos projetos e toda a produção.</td></tr>
@@ -25,8 +25,8 @@ export default async function Guia() {
         <p>Registar as horas todos os dias ou, no máximo, até ao fim da semana. A semana vai de segunda a domingo e conta 35 h.</p>
         <ol><li>Abrir <b>Horas</b>: aparece a semana atual.</li><li>Escolher o dia, o projeto (ou uma categoria interna, como Comercial ou Férias), a fase e as horas (há atalhos de 0,25 h a 7 h).</li>
           <li>Escrever em poucas palavras o que se fez: ajuda a pesquisar mais tarde.</li><li>Carregar em <b>Guardar</b>. Um registo igual no mesmo dia (mesmo projeto e fase) soma-se ao mesmo bloco.</li></ol>
-        <p>Se o projeto não existe, <b>Novo projeto</b> dentro da lista; a app avisa se já houver um parecido. Para corrigir, carregar no bloco.</p>
-        <p><b>Banco de horas:</b> só conta semanas terminadas; acima das 35 h junta, abaixo desconta, e volta a zero a 1 de janeiro. Acima de 21 h recebe-se 5 €/h ou gozam-se as horas; ao fim de semana há um suplemento de 10 €/h.</p>
+        <p>Se o projeto não existe, <b>Novo projeto</b> dentro da lista; a app avisa se já houver um parecido. Para corrigir, carregar no bloco. Cada projeto tem uma cor, para se ver de relance o dia; os sócios mudam-na na ficha do projeto ou na Configuração.</p>
+        <p><b>Banco de horas:</b> só conta semanas terminadas; acima das 35 h junta, abaixo desconta, e volta a zero a 1 de janeiro. Cada semana pertence ao ano e ao mês da sua segunda-feira (a semana de 28/12/2026 a 3/1/2027 é de dezembro de 2026, com o feriado de 1 de janeiro). Semanas com horário reduzido para todos, como as de 2 e 9 de fevereiro de 2026 (20 h), estão na Configuração. Acima de 21 h recebe-se 5 €/h ou gozam-se as horas; ao fim de semana há um suplemento de 10 €/h.</p>
       </S>
 
       <S id="despesas" t="Despesas">
@@ -37,7 +37,7 @@ export default async function Guia() {
       </S>
 
       <S id="producao" t="Produção">
-        <p>Depois de um projeto ser adjudicado, tudo o que é preciso para o fazer fica em <b>Produção</b>. A primeira página mostra o cronograma dos próximos meses e as tarefas de cada pessoa.</p>
+        <p>Depois de um projeto ser adjudicado, tudo o que é preciso para o fazer fica na <b>ficha do projeto</b> (Projetos → projeto), nos separadores a seguir a <b>Números</b>; quem não é sócio chega lá por <b>Produção</b>. A página Produção mostra o cronograma dos próximos meses de todos os projetos e as tarefas de cada pessoa.</p>
         <table className="small"><tbody>
           <tr><td><b>Calendário e tarefas</b></td><td>Cronograma visual, datas com horas, cor, equipa, convidados e links, e tarefas por fase com responsável e prazo. Cada data tem <b>Adicionar ao Google Calendar</b>: abre o evento preenchido com a equipa como convidada.</td></tr>
           <tr><td><b>Equipa e locais</b></td><td>Equipa com função e contacto; locais com morada e fotos. Com a morada, a app faz os links do mapa, da farmácia e do hospital mais próximos; para um sítio exato, colar o link do Google Maps (Partilhar → Copiar link) em Editar.</td></tr>
@@ -51,7 +51,7 @@ export default async function Guia() {
 
       {socio && <>
         <S id="fecho" t="Fecho do mês (sócios)">
-          <ol><li>Nos primeiros dias do mês, <b>Horas → Fecho do mês</b>. O primeiro é o de janeiro de 2027.</li><li>Para cada pessoa: horas acima das 35 h por semana, fim de semana e banco antes do fecho.</li>
+          <ol><li>Quando a última semana do mês acabar, <b>Horas → Fecho do mês</b>. O primeiro na app é o de dezembro de 2026 (a partir de 4 de janeiro, quando acaba a semana de 28/12 a 3/1); até novembro fechou-se no Excel.</li><li>Para cada pessoa: horas acima das 35 h nas semanas do mês (as que começam nesse mês), fim de semana e banco no fim do mês.</li>
             <li>Indicar quantas horas se pagam (5 €/h) ou se a pessoa as goza, e <b>Fechar</b> (há <b>Reabrir</b>).</li><li>No fim, <b>Resumo para pagamento</b> → <b>Copiar resumo</b>.</li></ol>
         </S>
         <S id="orcamentos" t="Orçamentos e propostas (sócios)">
@@ -61,11 +61,11 @@ export default async function Guia() {
         <S id="paginas" t="Restantes páginas (sócios)">
           <table className="small"><tbody>
             <tr><td><b>Início</b></td><td>Resultado, faturado, por receber, banco de horas da equipa e «Para tratar».</td></tr>
-            <tr><td><b>Projetos</b></td><td>Adjudicado comparado com horas, despesas, faturado e recebido.</td></tr>
+            <tr><td><b>Projetos</b></td><td>A ficha de cada projeto: <b>Números</b> (adjudicado comparado com horas, despesas, faturado e recebido) e a produção (calendário, equipa e locais, call sheets, shotlist, casting, documentos).</td></tr>
             <tr><td><b>Faturação</b></td><td>Importar o SAF-T do TOConline todas as semanas e atribuir as faturas novas a projetos.</td></tr>
             <tr><td><b>Fixas</b></td><td>Despesas fixas e pessoal mês a mês: mudar valores a partir de uma data, valores reais.</td></tr>
-            <tr><td><b>Exercício</b></td><td>Resultado, IRC, derrama, previsão do fim do ano, despesas por categoria, outros proveitos; <b>Ativos e contabilidade</b>.</td></tr>
-            <tr><td><b>Configuração</b></td><td>Horas por semana, banco, valores por hora, custo/hora, IVA, IRC, categorias, projetos e pessoas.</td></tr>
+            <tr><td><b>Exercício</b></td><td>Resultado, IRC, derrama, previsão do fim do ano, despesas por categoria, outros proveitos; <b>Ativos e contabilidade</b>. Os ajustamentos fiscais e as tributações autónomas que a contabilidade indicar entram na Configuração e somam-se ao IRC.</td></tr>
+            <tr><td><b>Configuração</b></td><td>Horas por semana e semanas reduzidas, banco, valores por hora, custo/hora, IVA, IRC, categorias, projetos (nome, estado, cor) e pessoas (com o último acesso de cada uma).</td></tr>
           </tbody></table>
           <p className="small muted">Os números da app servem para gerir: não têm de bater ao euro com a contabilidade.</p>
         </S>
@@ -76,7 +76,7 @@ export default async function Guia() {
           <tr><td><b>Todos os dias</b></td><td>Registar as horas e lançar as despesas do dia; enviar os documentos para o BizDocs.</td></tr>
           <tr><td><b>Segunda-feira</b></td><td>Quem supervisiona as horas vê na página inicial quem ficou abaixo das 35 h.</td></tr>
           <tr><td><b>Todas as semanas</b></td><td>Importar o SAF-T e atribuir as faturas novas.</td></tr>
-          <tr><td><b>Início do mês</b></td><td>Fecho do mês das horas e envio do resumo para pagamento.</td></tr>
+          <tr><td><b>Início do mês</b></td><td>Fecho do mês das horas (quando acabar a última semana do mês) e envio do resumo para pagamento.</td></tr>
           <tr><td><b>Quando chega</b></td><td>Lançar apoios em Outros proveitos; carregar documentos da contabilista em Ativos e contabilidade.</td></tr>
         </tbody></table>
         <p><b>Dúvidas ou erros:</b> tirar uma captura de ecrã e enviar ao Miguel, com a página e o que se esperava ver.</p>

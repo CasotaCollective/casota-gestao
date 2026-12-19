@@ -3,7 +3,7 @@ import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa } from '@/lib/datas';
 import { parametros } from '@/lib/regras';
 import { Projetos, NovaAtividade } from './Projetos';
-import { Parametros, TextoParametro, CustoHora, NomeSocios, Pessoa, Categoria, NovaCategoria } from './Formularios';
+import { Parametros, TextoParametro, CustoHora, NomeSocios, Pessoa, Categoria, NovaCategoria, SemanasReduzidas } from './Formularios';
 
 const fmt = (x: unknown, pct = false) => (x === undefined || x === null ? '' : String(pct ? Math.round(Number(x) * 10000) / 100 : x).replace('.', ','));
 
@@ -20,10 +20,17 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
     sb.from('pagamentos_socios_nome').select('exercicio, nome').order('exercicio'),
     sb.from('categoria_despesa').select('nome, ativa').order('ordem').order('nome'),
     parametros(sb, 0),
-    sb.from('projeto').select('id, nome, estado, exercicio_origem').order('exercicio_origem', { ascending: false }).order('nome'),
+    sb.from('projeto').select('id, nome, estado, exercicio_origem, cor').order('exercicio_origem', { ascending: false }).order('nome'),
     sb.from('atividade_interna').select('id, nome, ausencia').order('nome'),
-    sb.from('parametro').select('valor').eq('exercicio', ano).eq('chave', 'pagamentos_por_conta').maybeSingle(),
+    sb.from('parametro').select('chave, valor').eq('exercicio', ano).in('chave', ['pagamentos_por_conta', 'irc_ajustamentos', 'irc_tributacoes_autonomas']),
   ]);
+  const doAno = (k: string) => ((ppc ?? []) as { chave: string; valor: unknown }[]).find((x) => x.chave === k)?.valor ?? '';
+  const [{ data: acessos }, { data: reduzidas }] = await Promise.all([
+    sb.rpc('ultimos_acessos'),
+    sb.from('parametro').select('valor').eq('exercicio', ano).eq('chave', 'semanas_reduzidas').maybeSingle(),
+  ]);
+  const acessoDe = new Map(((acessos ?? []) as { pessoa_id: string; ultimo_acesso: string | null }[]).map((a) => [a.pessoa_id, a.ultimo_acesso]));
+  const quando = (t: string | null | undefined) => t ? new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' }).format(new Date(t)) : null;
   const custoAtual = (pid: string | null) => {
     const c = (custos ?? []).filter((x) => (pid ? x.pessoa_id === pid : !x.pessoa_id) && x.inicio <= hoje && (!x.fim || x.fim >= hoje)).at(-1)
       ?? (custos ?? []).filter((x) => (pid ? x.pessoa_id === pid : !x.pessoa_id)).at(-1);
@@ -42,6 +49,10 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
             campos={[{ chave: 'horas_semana', rotulo: 'Horas por semana' }, { chave: 'limite_banco', rotulo: 'Limite do banco antes de pagar (h)' },
               { chave: 'valor_hora_acima_limite', rotulo: '€ por hora acima do limite' }, { chave: 'valor_hora_fds', rotulo: '€ por hora ao fim de semana' }]} />
           <p className="small muted" style={{ marginBottom: 0 }}>Usados no banco de horas e no fecho do mês. Os pagamentos de horas não entram no resumo financeiro.</p>
+          <div style={{ marginTop: 14 }}>
+            <div className="small muted" style={{ marginBottom: 6 }}>Semanas com horário reduzido para toda a equipa em {ano} (a semana conta essas horas em vez de {String(p.horas_semana ?? 35)} h no banco)</div>
+            <SemanasReduzidas ano={ano} inicial={Object.entries((reduzidas?.valor ?? {}) as Record<string, number>).sort().map(([s, h]) => ({ semana: s, horas: String(h).replace('.', ',') }))} />
+          </div>
         </section>
         <section className="card">
           <h2>Custo/hora</h2>
@@ -56,9 +67,10 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
         </section>
         <section className="card">
           <h2>IRC e derrama · {ano}</h2>
-          <Parametros ano={ano} inicial={{ irc_pme: fmt(p.irc_pme ?? 0.15, true), irc_limite_pme: fmt(p.irc_limite_pme ?? 50000), irc_geral: fmt(p.irc_geral ?? 0.19, true), derrama: fmt(p.derrama ?? 0.015, true), pagamentos_por_conta: fmt(ppc?.valor ?? '') }}
+          <Parametros ano={ano} inicial={{ irc_pme: fmt(p.irc_pme ?? 0.15, true), irc_limite_pme: fmt(p.irc_limite_pme ?? 50000), irc_geral: fmt(p.irc_geral ?? 0.19, true), derrama: fmt(p.derrama ?? 0.015, true), pagamentos_por_conta: fmt(doAno('pagamentos_por_conta')), irc_ajustamentos: fmt(doAno('irc_ajustamentos')), irc_tributacoes_autonomas: fmt(doAno('irc_tributacoes_autonomas')) }}
             campos={[{ chave: 'irc_pme', rotulo: 'Taxa PME (%)', pct: true }, { chave: 'irc_limite_pme', rotulo: 'Até (€ de matéria coletável)' }, { chave: 'irc_geral', rotulo: 'Taxa geral no excedente (%)', pct: true },
-              { chave: 'derrama', rotulo: 'Derrama municipal (%)', pct: true }, { chave: 'pagamentos_por_conta', rotulo: `Pagamentos por conta feitos em ${ano} (€)` }]} />
+              { chave: 'derrama', rotulo: 'Derrama municipal (%)', pct: true }, { chave: 'pagamentos_por_conta', rotulo: `Pagamentos por conta feitos em ${ano} (€)` },
+              { chave: 'irc_ajustamentos', rotulo: 'Ajustamentos fiscais da contabilidade (€, + ou −)' }, { chave: 'irc_tributacoes_autonomas', rotulo: 'Tributações autónomas da contabilidade (€)' }]} />
           <p className="small muted" style={{ marginBottom: 0 }}>Usados no <Link href={`/exercicio?ano=${ano}`}>resumo do exercício</Link>. Em 2027 a taxa geral é 18% e a das PME continua 15% até 50 000 €.</p>
         </section>
         <section className="card">
@@ -76,16 +88,17 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
         <section className="card">
           <h2>Horas · projetos e categorias internas</h2>
           <p className="small muted" style={{ marginTop: 0 }}>Os projetos que aparecem para escolher ao registar horas (e nas despesas e orçamentos). Ao passar um projeto a <strong>Concluído</strong> ou <strong>Cancelado</strong>, deixa de aparecer na lista das horas; as horas já registadas ficam. O ID não muda quando se muda o nome.</p>
-          <Projetos projetos={(projs ?? []) as { id: string; nome: string; estado: string; exercicio_origem: number }[]} />
+          <Projetos projetos={(projs ?? []) as { id: string; nome: string; estado: string; exercicio_origem: number; cor: string | null }[]} />
+          <p className="small muted" style={{ marginBottom: 0 }}>A bolinha é a cor do projeto no registo de horas: clicar para mudar.</p>
           <div style={{ marginTop: 18 }}><div className="small muted" style={{ marginBottom: 6 }}>Categorias internas (horas que não são de um projeto)</div>
             <div className="chips">{(ativs ?? []).map((a) => <span key={a.id} className="chip">{a.nome}{a.ausencia ? ' · ausência' : ''}</span>)}</div>
             <NovaAtividade /></div>
         </section>
         <section className="card tabela">
           <h2>Pessoas e perfis</h2>
-          <table><thead><tr><th>Nome</th><th>Email (entrada na app)</th><th>Perfil</th><th>Estado</th><th /></tr></thead>
+          <table><thead><tr><th>Nome</th><th>Email (entrada na app)</th><th>Perfil</th><th>Estado</th><th>Último acesso</th><th /></tr></thead>
             <tbody>
-              {(pessoas ?? []).map((x) => <Pessoa key={x.id} p={{ id: x.id, nome: x.nome, email: x.email ?? '', perfil: x.perfil, ativo: x.ativo }} />)}
+              {(pessoas ?? []).map((x) => <Pessoa key={x.id} p={{ id: x.id, nome: x.nome, email: x.email ?? '', perfil: x.perfil, ativo: x.ativo }} acesso={x.ativo ? (quando(acessoDe.get(x.id)) ?? 'ainda não entrou') : ''} />)}
               <Pessoa p={{ nome: '', email: '', perfil: 'colaboradora', ativo: true }} />
             </tbody></table>
           <p className="small muted" style={{ marginBottom: 0 }}>Uma pessoa nova entra com o email indicado; o perfil decide o que vê. Tirar «ativa» esconde-a das listas sem apagar o histórico.</p>

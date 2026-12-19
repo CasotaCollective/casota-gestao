@@ -316,13 +316,13 @@ describe.runIf(existsSync(saft))('faturação: importar SAF-T', () => {
     const dados = JSON.stringify({ ...s, ficheiro: 'teste.xml', sha256: 'x' });
     await expect(como(COLAB, `select public.importar_saft($1)`, [dados])).rejects.toThrow(/Só os sócios/);
     const r1 = ((await como(SOCIO, `select public.importar_saft($1) r`, [dados])).rows[0] as any).r;
-    expect(r1).toMatchObject({ novas: 75, atualizadas: 0 });
+    expect(r1).toMatchObject({ novas: 76, atualizadas: 0 });
     await como(SOCIO, `insert into fatura_projeto values ('FT 2026/2', 'PROJ-2027-0001-MARE-ALTA', 350)`);
     const r2 = ((await como(SOCIO, `select public.importar_saft($1) r`, [dados])).rows[0] as any).r;
-    expect(r2).toMatchObject({ novas: 0, atualizadas: 75, recebimentos: 0 });
+    expect(r2).toMatchObject({ novas: 0, atualizadas: 76, recebimentos: 0 });
     expect((await db.query(`select 1 from fatura_projeto where fatura_id = 'FT 2026/2'`)).rows.length).toBe(1);
-    expect(Number(Object.values((await db.query(`select sum(base) from fatura where not anulada`)).rows[0] as object)[0])).toBeCloseTo(407849.08, 2);
-    expect(Number(Object.values((await db.query(`select count(*) from cliente where saft_id is not null`)).rows[0] as object)[0])).toBe(30);
+    expect(Number(Object.values((await db.query(`select sum(base) from fatura where not anulada`)).rows[0] as object)[0])).toBeCloseTo(411369.08, 2);
+    expect(Number(Object.values((await db.query(`select count(*) from cliente where saft_id is not null`)).rows[0] as object)[0])).toBe(31);
     await como(SOCIO, `select * from public.sugestoes_faturas()`);   // corre sem erros
   });
 });

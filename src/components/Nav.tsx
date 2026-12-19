@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 
+/** Menu de cima em dois grupos: o trabalho do dia a dia (registar e produzir) e as finanças (consultar e controlar). */
 export function Nav({ pendentes, socio, producao }: { pendentes: number; socio: boolean; producao: boolean }) {
   const p = usePathname();
   const ref = useRef<HTMLElement>(null);
@@ -11,16 +12,22 @@ export function Nav({ pendentes, socio, producao }: { pendentes: number; socio: 
   const item = (href: string, nome: string, extra?: React.ReactNode) =>
     <Link href={href} className={p.startsWith(href) ? 'on' : ''}>{nome}{extra}</Link>;
   return (
-    <nav className="nav" ref={ref}>
-      {item('/horas', 'Horas')}
-      {socio && item('/projetos', 'Projetos')}
-      {producao && item('/producao', 'Produção')}
-      {socio && item('/orcamentos', 'Orçamentos')}
-      {socio && item('/faturacao', 'Faturação')}
-      {item('/despesas', 'Despesas', pendentes > 0 ? <span className="tag warn" style={{ marginLeft: 6 }} title="Despesas sem scan no BizDocs">{pendentes}</span> : null)}
-      {socio && item('/fixas', 'Fixas')}
-      {socio && item('/exercicio', 'Exercício')}
-      {socio && item('/configuracao', 'Configuração')}
+    <nav className="nav" ref={ref} aria-label="Menu">
+      <span className="grupo" role="group" aria-label="Dia a dia">
+        {item('/horas', 'Horas')}
+        {item('/despesas', 'Despesas', pendentes > 0 ? <span className="tag warn" style={{ marginLeft: 6 }} title="Despesas sem scan no BizDocs">{pendentes}</span> : null)}
+        {socio && item('/projetos', 'Projetos')}
+        {producao && item('/producao', 'Produção')}
+        {socio && item('/orcamentos', 'Orçamentos')}
+      </span>
+      {socio && (
+        <span className="grupo fin" role="group" aria-label="Finanças">
+          <span className="grupo-nome">Finanças</span>
+          {item('/faturacao', 'Faturação')}
+          {item('/fixas', 'Fixas')}
+          {item('/exercicio', 'Exercício')}
+        </span>
+      )}
     </nav>
   );
 }

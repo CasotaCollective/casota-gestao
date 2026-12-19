@@ -19,7 +19,7 @@ export async function carregarExercicio(sb: SupabaseClient, ano: number, ateMes 
       .or(`and(data.gte.${ano}-01-01,data.lte.${ano}-12-31),tratamento.eq.investimento`).order('id').range(de, ate)),
     sb.from('ativo').select('id, descricao, valor, vida_anos, inicio, acumulada_toc_inicial, suportado_por_socio, provisorio, despesa_id, abate_data, amortizacao_confirmada(exercicio, valor)'),
     sb.from('pagamentos_socios_nome').select('nome').eq('exercicio', ano).maybeSingle(),
-    sb.from('parametro').select('valor').eq('exercicio', ano).eq('chave', 'pagamentos_por_conta').maybeSingle(),   // só deste ano
+    sb.from('parametro').select('chave, valor').eq('exercicio', ano).in('chave', ['pagamentos_por_conta', 'irc_ajustamentos', 'irc_tributacoes_autonomas']),   // só deste ano
   ]);
   const taxa = Number(p.taxa_ss_patronal ?? 0.2375);
   const linhas = (fixasDb ?? []).map((l) => {
@@ -44,8 +44,10 @@ export async function carregarExercicio(sb: SupabaseClient, ano: number, ateMes 
   });
   const listaOutros = (outros.data ?? []).map((o) => ({ ...o, valor: num(o.valor), projeto: (Array.isArray(o.projeto) ? o.projeto[0] : o.projeto) as { nome: string } | null }));
   const outrosPeriodo = listaOutros.filter((o) => o.data <= fimPeriodo).reduce((a, o) => a + o.valor, 0);
+  const doAno = (k: string) => ((ppc ?? []) as { chave: string; valor: unknown }[]).find((x) => x.chave === k)?.valor;
   const n = (k: string, d: number) => (p[k] === undefined || p[k] === null || Number.isNaN(Number(p[k])) ? d : Number(p[k]));
-  const taxas = { pme: n('irc_pme', 0.15), geral: n('irc_geral', 0.19), limitePme: n('irc_limite_pme', 50000), derrama: n('derrama', 0.015), pagamentosPorConta: Number(ppc?.valor ?? 0) || 0 };
+  const taxas = { pme: n('irc_pme', 0.15), geral: n('irc_geral', 0.19), limitePme: n('irc_limite_pme', 50000), derrama: n('derrama', 0.015), pagamentosPorConta: Number(doAno('pagamentos_por_conta') ?? 0) || 0,
+    ajustamentos: Number(doAno('irc_ajustamentos')) || 0, tributacoesAutonomas: Number(doAno('irc_tributacoes_autonomas')) || 0 };
   const r = calcExercicio({ ano, ateMes, faturado: faturas.reduce((a, f) => a + num(f.base), 0), outrosProveitos: outrosPeriodo, fixas, despesas: ds, ativos: as, taxas });
   return { ...r, pessoal: Math.round(pessoal * 100) / 100, taxas, outros: listaOutros, nomeSocios: nomeSocios?.nome ?? 'Pagamentos de sócios', fimPeriodo, nFaturas: faturas.length };
 }

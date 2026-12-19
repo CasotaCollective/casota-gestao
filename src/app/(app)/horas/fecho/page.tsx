@@ -3,7 +3,7 @@ import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa } from '@/lib/datas';
 import { eur, h, num } from '@/lib/formato';
 import { regrasHoras } from '@/lib/regras';
-import { calcularFecho, PRIMEIRO_MES_APP } from './calculo';
+import { calcularFecho, PRIMEIRO_MES_APP, limiteDoMes } from './calculo';
 import { LinhaFecho } from './LinhaFecho';
 import { ResumoPagamento } from './Resumo';
 
@@ -14,9 +14,23 @@ export default async function Fecho({ searchParams }: { searchParams: Promise<{ 
   const sp = await searchParams;
   const { sb, pessoa } = await sessao();
   if (!eSocio(pessoa)) return <div className="card"><p className="muted">O fecho do mês só está disponível para os sócios.</p></div>;
-  const pedido = /^\d{4}-\d{2}$/.test(sp.mes ?? '') ? sp.mes! : somarMes(hojeLisboa().slice(0, 7), -1);
-  const mes = sp.mes ? pedido : pedido < PRIMEIRO_MES_APP ? PRIMEIRO_MES_APP : pedido;
+  const hoje = hojeLisboa();
+  // por defeito: o mês anterior enquanto não estiver todo fechado; depois, o mês em curso (nunca antes de dezembro de 2026)
+  let mes = /^\d{4}-\d{2}$/.test(sp.mes ?? '') ? sp.mes! : somarMes(hoje.slice(0, 7), -1);
+  if (!sp.mes) {
+    if (mes < PRIMEIRO_MES_APP) mes = PRIMEIRO_MES_APP;
+    else {
+      const [{ count: ativos }, { count: fechados }] = await Promise.all([
+        sb.from('pessoa').select('id', { count: 'exact', head: true }).eq('ativo', true),
+        sb.from('fecho_mensal').select('id', { count: 'exact', head: true }).eq('mes', `${mes}-01`),
+      ]);
+      if ((fechados ?? 0) >= (ativos ?? 1) && somarMes(mes, 1) <= hoje.slice(0, 7)) mes = somarMes(mes, 1);
+    }
+  }
   const doExcel = mes < PRIMEIRO_MES_APP;
+  const { segunda } = limiteDoMes(mes);
+  const ultimaSemanaAcaba = new Date(new Date(segunda + 'T00:00:00Z').getTime() - 86400000).toISOString().slice(0, 10);
+  const aindaNaoAcabou = hoje <= ultimaSemanaAcaba;
   const REGRAS_2027 = await regrasHoras(sb, Number(mes.slice(0, 4)));
   const [{ data: pessoas }, { data: fechos }] = await Promise.all([
     sb.from('pessoa').select('id, nome').eq('ativo', true).order('nome'),
@@ -40,7 +54,8 @@ export default async function Fecho({ searchParams }: { searchParams: Promise<{ 
           <Link className="btn sm" href={`/horas/fecho?mes=${somarMes(mes, 1)}`}>Mês seguinte ›</Link>
         </div>
       </div>
-      {doExcel && <div className="aviso warn">Este mês foi fechado no Excel: os pagamentos de horas de 2026 já vieram na importação. Aqui é só para consulta.</div>}
+      {doExcel && <div className="aviso warn">Este mês foi fechado no Excel: os pagamentos de horas já vieram na importação. Aqui é só para consulta.</div>}
+      {!doExcel && aindaNaoAcabou && <div className="aviso warn">A última semana deste mês só acaba a {ultimaSemanaAcaba.split('-').reverse().join('/')}. Podes ver as contas, mas fecha o mês depois dessa data, com as horas todas registadas.</div>}
       <div className="card tabela">
         <table>
           <thead><tr><th>Pessoa</th><th className="r">Horas no mês</th><th className="r">Extra semanal</th><th className="r">Fim de semana</th><th className="r">Banco no fim do mês</th><th className="r">Acima de {REGRAS_2027.limiteBanco} h</th><th>Decisão</th><th className="r">A pagar</th><th /></tr></thead>
@@ -64,7 +79,7 @@ export default async function Fecho({ searchParams }: { searchParams: Promise<{ 
           return { nome: p.nome, texto: partes.join(' + '), total: eur(num(fechado!.total_a_pagar)) };
         })}
         total={eur(total)} porFechar={doExcel ? [] : linhas.filter((l) => !l.fechado).map((l) => l.p.nome)} />
-      <p className="small muted">Extra semanal = horas de cada semana acima das {REGRAS_2027.horasSemana} h (fim de semana incluído). O banco conta só as semanas já fechadas. Horas: {h(REGRAS_2027.horasSemana)} por semana.</p>
+      <p className="small muted">Cada semana conta no mês da sua segunda-feira (a semana de 28/12/2026 a 3/1/2027 é de dezembro). Extra semanal = horas de cada semana acima das {REGRAS_2027.horasSemana} h (fim de semana incluído){Object.keys(REGRAS_2027.semanasReduzidas ?? {}).length ? ', ou do horário reduzido dessa semana' : ''}. O banco no fim do mês inclui todas as semanas do mês.</p>
     </>
   );
 }

@@ -10,7 +10,13 @@ export interface AtivoEx {
   id: string; descricao: string; valor: number; vida: number; inicio: string; acumuladaAnterior?: number | null; confirmada?: number | null;
   socio: boolean; provisorio: boolean; despesaId?: string | null; abate?: string | null;
 }
-export interface TaxasIrc { pme: number; geral: number; limitePme: number; derrama: number; pagamentosPorConta?: number }
+export interface TaxasIrc {
+  pme: number; geral: number; limitePme: number; derrama: number; pagamentosPorConta?: number;
+  /** correções fiscais (+ gastos não aceites, − benefícios) indicadas pela contabilidade: somam-se à base */
+  ajustamentos?: number;
+  /** tributações autónomas indicadas pela contabilidade (viaturas, representação, ajudas de custo…): somam-se ao imposto */
+  tributacoesAutonomas?: number;
+}
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const mesIdx = (iso: string) => { const [y, m] = iso.split('-').map(Number); return y * 12 + (m - 1); };
@@ -28,12 +34,13 @@ export function amortizacaoAteMes(a: AtivoEx, ano: number, ateMes = 12): number 
 
 /** IRC estimado: taxa reduzida das PME até ao limite, taxa geral no excedente; derrama sobre a base. */
 export function irc(base: number, t: TaxasIrc) {
-  const b = Math.max(base, 0);
+  const b = Math.max(base + (t.ajustamentos ?? 0), 0);
   const pme = r2(Math.min(b, t.limitePme) * t.pme);
   const excedente = r2(Math.max(b - t.limitePme, 0) * t.geral);
   const derrama = r2(b * t.derrama);
-  const total = r2(pme + excedente + derrama);
-  return { base: r2(b), pme, excedente, derrama, total, aPagar: r2(total - (t.pagamentosPorConta ?? 0)) };
+  const autonomas = r2(t.tributacoesAutonomas ?? 0);
+  const total = r2(pme + excedente + derrama + autonomas);
+  return { base: r2(b), pme, excedente, derrama, autonomas, total, aPagar: r2(total - (t.pagamentosPorConta ?? 0)) };
 }
 
 export function calcExercicio(e: {

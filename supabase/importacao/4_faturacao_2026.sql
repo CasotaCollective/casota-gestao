@@ -1,11 +1,10 @@
--- Importação de 2026 · 4/4 · Faturação: atribuir as faturas de 2026 aos projetos (70 atribuições)
+-- Importação de 2026 · 4/4 · Faturação: atribuir as faturas de 2026 aos projetos (74 atribuições)
 -- Corre DEPOIS de importar o SAF-T de 2026 na app (Faturação → Importar SAF-T). Não mexe em faturas já atribuídas na app.
 begin;
 create temp table imp_fat (fatura text, projeto_id text, projeto text, valor numeric) on commit drop;
 insert into imp_fat values
 ('FT 2025/97', null, 'FBAC & SS', 25126.42),
 ('FT 2025/99', null, 'FBAC & SS', 29025.69),
-('FT 2025/100', null, 'SLIDESHOW - BRUTOS', 180.0),
 ('FT 2026/2', null, 'RACQUET (AVENÇA)', 350.0),
 ('FT 2026/3', null, 'TEASER CONCORDA', 290.0),
 ('FT 2026/5', null, 'FBAC x SOUND PARTICLES', 3000.0),
@@ -33,11 +32,9 @@ insert into imp_fat values
 ('FT 2026/29', null, 'CCER - OMNILAB 1', 1300.0),
 ('FT 2026/30', null, 'SLIDESHOW - PORTO DE MÓS', 180.0),
 ('FT 2026/31', null, 'FUEL - PESTANA', 29750.0),
-('FT 2026/32', null, 'CCER - NASCENTES', 1000.0),
 ('FT 2026/33', null, 'RACQUET (AVENÇA)', 350.0),
 ('FT 2026/34', null, 'JORNAL LEIRIA - JINGLE', 150.0),
 ('FT 2026/35', null, 'FUEL - CHATBOT PONTO VERDE', 15250.0),
-('FT 2026/36', null, 'CASA VARELA - CABO DO MUNDO', 3750.0),
 ('FT 2026/37', null, 'CCER - NASCENTES', 5200.0),
 ('FT 2026/38', null, 'CCER - CAPÍTULO 1', 150.0),
 ('FT 2026/39', null, 'FILARMONIA - MÚSICA PARA TODOS', 6300.0),
@@ -48,11 +45,8 @@ insert into imp_fat values
 ('FT 2026/44', null, 'FBAC + SS (GIJÓN + COURA)', 26000.0),
 ('FT 2026/45', null, 'RACQUET (AVENÇA)', 350.0),
 ('FT 2026/46', null, 'CURTA BAIÃO', 1000.0),
-('FT 2026/47', null, 'CCER - ÁGORA', 1600.0),
 ('FT 2026/48', null, 'RACQUET (AVENÇA)', 350.0),
 ('FT 2026/49', null, 'CURTA BAIÃO', 3000.0),
-('FT 2026/51', null, 'CCER - CAPÍTULO 2', 150.0),
-('FT 2026/52', null, 'KHANA_DGARTES', 3000.0),
 ('FT 2026/53', null, 'FESTIVAL A PORTA', 6650.0),
 ('FT 2026/54', null, 'CCER - FONTES SONORAS 3', 750.0),
 ('FT 2026/55', null, 'CCER - OMNILAB 2', 1300.0),
@@ -60,7 +54,6 @@ insert into imp_fat values
 ('FT 2026/57', null, 'CASA VARELA - TACITURNA', 3750.0),
 ('FT 2026/58', null, 'CCER - MDT PROMO', 2000.0),
 ('FT 2026/59', null, 'MAPAS LEIRIA', 3500.0),
-('FT 2026/61', null, 'CCER - REPORT', 900.0),
 ('FT 2026/62', null, 'CCER - OMNILAB +', 1100.0),
 ('FT 2026/63', null, 'YASMINNA - VIDEOCLIPE', 1200.0),
 ('FT 2026/65', null, 'Live Mulheres Sec XXI', 790.0),
@@ -72,7 +65,18 @@ insert into imp_fat values
 ('FT 2026/24', 'PROJ-2026-MANUAL-COMERCIAL-ENTER-THE-VOID', null, 200.0),
 ('FT 2026/60', 'PROJ-LEGACY-2026-0045', 'IDiPD- CAMPANHA VÍDEO', 45000.0),
 ('FT 2026/60', 'PROJ-LEGACY-2026-0044', 'IDiPD - SUPER SITE', 4000.0),
-('FT 2026/60', 'PROJ-LEGACY-2026-0043', 'IDiPD - SER INCLUSAO', 25550.0);
+('FT 2026/60', 'PROJ-LEGACY-2026-0043', 'IDiPD - SER INCLUSAO', 25550.0),
+('FT 2026/32', 'PROJ-LEGACY-2026-0020', null, 700.0),
+('FT 2026/32', 'PROJ-LEGACY-2026-0021', null, 300.0),
+('FT 2026/47', 'PROJ-LEGACY-2026-0009', null, 1350.0),
+('FT 2026/47', 'PROJ-LEGACY-2026-0010', null, 250.0),
+('FT 2025/100', 'PROJ-LEGACY-2026-0060', null, 180.0),
+('FT 2026/51', 'PROJ-LEGACY-2026-0070', null, 150.0),
+('FT 2026/36', 'PROJ-2026-MANUAL-CASA-VARELA-NAPOLEAO', null, 3750.0),
+('FT 2026/52', 'PROJ-LEGACY-2026-0001', null, 1500.0),
+('FT 2026/52', 'PROJ-LEGACY-2026-0002', null, 1000.0),
+('FT 2026/52', 'PROJ-LEGACY-2026-0033', null, 500.0),
+('FT 2026/61', 'PROJ-LEGACY-2026-0025', null, 900.0);
 update imp_fat i set projeto_id = coalesce(
   (select p.id from projeto p where p.id = i.projeto_id),
   (select p.id from projeto p where p.nome_norm = public.normalizar(i.projeto) limit 1),

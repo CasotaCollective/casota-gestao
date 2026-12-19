@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { normalizar } from '@/domain/projetos';
 
-export interface OpcaoProjeto { id: string; nome: string; aliases?: string[] }
+export interface OpcaoProjeto { id: string; nome: string; aliases?: string[]; cor?: string | null }
 export interface OpcaoAtividade { id: string; nome: string; ausencia?: boolean }
 export type Escolha = { tipo: 'projeto' | 'atividade'; id: string; nome: string } | null;
 type ResultadoCriar = { id?: string; parecidos?: { id: string; nome: string }[]; erro?: string };
@@ -96,7 +96,7 @@ export function EscolherProjeto({ projetos, atividades, valor, onChange, criar, 
         <div className="sel-lista" onMouseDown={(e) => e.preventDefault()}>
           {lista.ps.map((p) => (
             <button type="button" key={p.id} onMouseDown={(e) => e.preventDefault()} onClick={() => escolher({ tipo: 'projeto', id: p.id, nome: p.nome })}>
-              {p.nome}
+              {p.cor && <span className="ponto" style={{ background: p.cor }} />}{p.nome}
               {q && (p.aliases ?? []).some((a) => normalizar(a).includes(normalizar(q))) && !normalizar(p.nome).includes(normalizar(q)) &&
                 <div className="sub">antes: {(p.aliases ?? []).find((a) => normalizar(a).includes(normalizar(q)))}</div>}
             </button>

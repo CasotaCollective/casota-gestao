@@ -6,9 +6,9 @@ import { eur, h, num } from '@/lib/formato';
 import { regrasHoras } from '@/lib/regras';
 import { carregarExercicio } from '@/lib/exercicio';
 import { orcados, numeros } from '@/lib/projetos';
-import { bancoDeHoras } from '@/domain/horas';
+import { bancoDeHoras, metaSemana } from '@/domain/horas';
 import { mesesAte } from '@/domain/fixas';
-import { PRIMEIRO_MES_APP } from './horas/fecho/calculo';
+import { PRIMEIRO_MES_APP, INICIO_APP } from './horas/fecho/calculo';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 type Alerta = { texto: React.ReactNode; href: string; acao: string; nivel: 'warn' | 'info' };
@@ -64,8 +64,9 @@ export default async function Inicio() {
   if (semScan) alertas.push({ nivel: 'warn', texto: <><b>{semScan} {semScan === 1 ? 'despesa' : 'despesas'} sem scan no BizDocs</b>: a contabilidade precisa dos documentos.</>, href: '/despesas?scan=pendente', acao: 'Ver' });
   const fechoEmFalta = mesAnterior >= PRIMEIRO_MES_APP ? equipa.filter((p) => !(fechos ?? []).some((f) => f.pessoa_id === p.id)) : [];
   if (fechoEmFalta.length) alertas.push({ nivel: 'warn', texto: <><b>Fecho de {MESES[Number(mesAnterior.slice(5)) - 1]} por fazer</b>: {fechoEmFalta.map((p) => p.nome.split(' ')[0]).join(', ')}.</>, href: `/horas/fecho?mes=${mesAnterior}`, acao: 'Fechar' });
-  const semRegisto = segPassada >= '2027-01-04' ? equipa.filter((p) => p.semanaPassada < regras.horasSemana) : [];   // em 2026 as horas ainda estão no Excel
-  if (semRegisto.length) alertas.push({ nivel: 'info', texto: <><b>Semana passada abaixo de {regras.horasSemana} h</b>: {semRegisto.map((p) => `${p.nome.split(' ')[0]} (${h(p.semanaPassada)})`).join(', ')}. Pode faltar registar horas.</>, href: `/horas?semana=${segPassada}`, acao: 'Ver' });
+  const metaPassada = metaSemana(segPassada, regras);
+  const semRegisto = segPassada >= INICIO_APP ? equipa.filter((p) => p.semanaPassada < metaPassada) : [];   // antes de 21/12/2026 as horas estavam no Excel
+  if (semRegisto.length) alertas.push({ nivel: 'info', texto: <><b>Semana passada abaixo de {metaPassada} h</b>: {semRegisto.map((p) => `${p.nome.split(' ')[0]} (${h(p.semanaPassada)})`).join(', ')}. Pode faltar registar horas.</>, href: `/horas?semana=${segPassada}`, acao: 'Ver' });
   if (porAtribuir.length) alertas.push({ nivel: 'info', texto: <><b>{porAtribuir.length} {porAtribuir.length === 1 ? 'fatura sem projeto' : 'faturas sem projeto'}</b> ({eur(porAtribuir.reduce((a, f) => a + num(f.base), 0))}).</>, href: '/faturacao', acao: 'Atribuir' });
   if (atrasadas.length) alertas.push({ nivel: 'warn', texto: <><b>{atrasadas.length} {atrasadas.length === 1 ? 'fatura por receber' : 'faturas por receber'} há mais de 60 dias</b> ({eur(atrasadas.reduce((a, f) => a + f.falta, 0))}).</>, href: '/faturacao?ver=por_receber', acao: 'Ver' });
   const adiant = (pendPag ?? []).filter((d) => d.tipo === 'adiantamento'), porPagar = (pendPag ?? []).filter((d) => d.tipo === 'por_pagar');
@@ -121,7 +122,7 @@ export default async function Inicio() {
               {equipa.map((p) => (
                 <tr key={p.id} style={{ whiteSpace: 'nowrap' }}>
                   <td><Link href={`/horas?pessoa=${p.id}`}>{p.nome}</Link></td>
-                  <td className={`r n ${segPassada >= '2027-01-04' && p.semanaPassada < regras.horasSemana ? 'alerta' : ''}`}>{h(p.semanaPassada)}</td>
+                  <td className={`r n ${segPassada >= INICIO_APP && p.semanaPassada < metaPassada ? 'alerta' : ''}`}>{h(p.semanaPassada)}</td>
                   <td className="r n muted">{h(p.estaSemana)}</td>
                   <td className={`r n ${p.saldo > regras.limiteBanco ? 'alerta' : p.saldo < 0 ? 'erro' : ''}`}><b>{p.saldo > 0 ? '+' : ''}{h(p.saldo)}</b></td>
                 </tr>

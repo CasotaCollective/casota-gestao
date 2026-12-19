@@ -34,7 +34,9 @@ td.r,th.r{text-align:right}.tabela{overflow-x:auto}
 .barra.ok>i{background:var(--good)}.barra.mais>i{background:var(--warn)}
 .dia{border-top:1px solid var(--line);padding:10px 0}.dia:first-child{border-top:0}
 .dia-cab{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}.dia-cab b{text-transform:capitalize}
-.bloco{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 10px;border-radius:8px;background:var(--soft);margin-bottom:6px}
+.bloco{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 10px;border-radius:8px;background:var(--soft);margin-bottom:6px;border-left:4px solid var(--line)}
+.ponto{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px;flex:none}
+.dia-cores{display:flex;gap:2px;height:5px;border-radius:3px;overflow:hidden;margin:0 0 8px}.dia-cores i{display:block;min-width:4px}
 .bloco .t{white-space:pre-wrap;color:var(--mute);font-size:13px}
 .sel{position:relative}.sel-lista{position:absolute;z-index:10;left:0;right:0;top:100%;margin-top:4px;background:var(--bg);border:1px solid var(--line);border-radius:8px;max-height:280px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.12)}
 .sel-lista button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;font:inherit;color:var(--ink);cursor:pointer}.sel-lista button:hover,.sel-lista button.on{background:var(--soft)}
@@ -110,3 +112,19 @@ input[type=checkbox],input[type=radio]{width:auto;flex:none}
 
 .guia ol,.guia ul{padding-left:20px;margin:6px 0}.guia li{margin:3px 0}.guia td:first-child{white-space:nowrap;padding-right:14px;vertical-align:top}
 @media (max-width:860px){.quem-nome{display:none}}
+
+/* separadores (ficha do projeto, produção) */
+.separadores{margin-bottom:16px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;align-items:center}.separadores::-webkit-scrollbar{display:none}.separadores .chip{white-space:nowrap;flex:none}
+.sep-v{display:inline-block;width:1px;height:20px;background:var(--line);margin:0 4px;flex:none}
+.cor-proj{position:relative;display:inline-flex;vertical-align:middle;margin:-4px 10px 0 0}
+.ponto.grande{width:14px;height:14px;border:0;padding:0;cursor:pointer;margin:0}
+.paleta{position:absolute;top:22px;left:0;z-index:6;display:grid;grid-template-columns:repeat(8,18px);gap:6px;padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.paleta .ponto.grande{width:18px;height:18px}.paleta .on{outline:2px solid var(--ink);outline-offset:1px}
+
+/* menu em grupos: dia a dia | finanças */
+.nav .grupo{display:flex;gap:2px;align-items:center;flex:none}
+.nav .grupo.fin{margin-left:10px;padding-left:12px;border-left:1px solid var(--line)}
+.nav .grupo-nome{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-right:4px;white-space:nowrap}
+
+.btn.icone{display:inline-flex;align-items:center;justify-content:center;padding:5px 7px}
+.topo .marca span{white-space:nowrap}

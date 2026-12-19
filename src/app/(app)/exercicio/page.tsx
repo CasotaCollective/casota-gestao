@@ -36,6 +36,9 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
   const link = (o: Record<string, string>) => `/exercicio?${new URLSearchParams({ ano: String(ano), ...(sp.periodo ? { periodo: sp.periodo } : {}), ...o })}`;
   const periodoTxt = ateMes < 12 ? `até ao fim de ${MESES[ateMes - 1]}` : 'ano completo';
   const t = r.taxas;
+  // despesas com viaturas (possível tributação autónoma, a confirmar com a contabilidade)
+  const ta = r.porCategoria.filter((c) => /gas[óo]leo|gasolina|portage|combust/i.test(c.nome)).reduce((a, c) => a + c.total, 0)
+    + r.porCategoria.filter((c) => /alugue/i.test(c.nome)).flatMap((c) => c.subs).filter((x) => /viatura|carrinha|carro/i.test(x.nome)).reduce((a, x) => a + x.total, 0);
 
   return (
     <>
@@ -79,12 +82,15 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
             <Linha rot="Resultado antes de IRC" v={r.resultado} forte />
             <Linha rot={`IRC · ${pct(t.pme)} até ${eur(t.limitePme).replace(',00', '')}`} v={r.irc.pme} menos />
             <Linha rot={`IRC · ${pct(t.geral)} no excedente`} v={r.irc.excedente} menos />
+            {!!t.ajustamentos && <tr className="small"><td className="muted" style={{ paddingLeft: 18 }}>Base fiscal com os ajustamentos da contabilidade ({t.ajustamentos > 0 ? '+' : '−'}{eur(Math.abs(t.ajustamentos))})</td><td className="r n muted">{eur(r.irc.base)}</td></tr>}
             <Linha rot={`Derrama municipal · ${pct(t.derrama)}`} v={r.irc.derrama} menos />
+            {!!r.irc.autonomas && <Linha rot="Tributações autónomas (valor da contabilidade)" v={r.irc.autonomas} menos />}
             <Linha rot="Resultado líquido" v={r.liquido} forte />
           </tbody></table>
           <p className="small muted" style={{ marginBottom: 0 }}>
             IRC estimado {eur(r.irc.total)}{t.pagamentosPorConta ? <> · pagamentos por conta já feitos {eur(t.pagamentosPorConta)} · saldo estimado a pagar <b>{eur(r.irc.aPagar)}</b></> : null}.
-            As taxas e os pagamentos por conta mudam-se na <Link href={`/configuracao?ano=${ano}`}>Configuração</Link>. Não inclui tributações autónomas nem benefícios fiscais.
+            As taxas, os pagamentos por conta, os ajustamentos fiscais e as tributações autónomas (valores que a contabilidade indicar) mudam-se na <Link href={`/configuracao?ano=${ano}`}>Configuração</Link>.
+            {!t.tributacoesAutonomas && <> Ainda sem tributações autónomas: podem aplicar-se a despesas com viaturas, refeições de representação e ajudas de custo{ta > 0 ? <> (este ano: {eur(ta)} em combustível, portagens e aluguer de viaturas)</> : null}; confirmar o valor com a contabilidade.</>}
           </p>
         </section>
 

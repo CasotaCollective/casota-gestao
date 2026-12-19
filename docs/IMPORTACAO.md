@@ -31,3 +31,14 @@ Regra: **cada registo num só sítio**. Em dezembro, horas e despesas só no Exc
    lançados só na gestão).
    Cada ficheiro termina com uma tabela de contagens; se algum nome não tiver correspondência, não grava nada e diz qual é.
 5. A partir daí tudo é registado só na app.
+
+## Passagem para a app (21/12/2026)
+
+- A partir de **21/12/2026** horas e despesas registam-se só na app. Na importação final, do Excel só entram:
+  horas de dias anteriores a 21/12 (mais as férias e feriados já marcados depois) e despesas registadas no Excel antes de 21/12.
+  O `gerar_sql.py` avisa ("ATENÇÃO") das linhas do Excel que ficaram de fora, para se lançarem na app.
+- A migração **0023** marca tudo o que é criado ou mexido na app (`editado_na_app`; nas horas, `atualizado_por`; nos orçamentos,
+  `orcamento_versao.atualizado_por`). As importações 1–6 nunca apagam nem substituem esses registos: fica a versão da app.
+- No fim de cada ficheiro há linhas «ATENÇÃO · …» com possíveis duplicados (dias com horas da app e do Excel; despesas lançadas
+  na app com o mesmo valor e data de uma do Excel). Ver uma a uma.
+- `tests/passagem.test.ts` simula: importar, mexer na app, voltar a importar, e confirma que nada do que foi feito na app se perde.
