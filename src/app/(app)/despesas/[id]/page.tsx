@@ -24,7 +24,7 @@ export default async function AlterarDespesa({ params }: { params: Promise<{ id:
   ]);
   const voltar = <Link className="btn sm" href="/despesas">‹ Voltar às despesas</Link>;
   if (!d) return <div className="card"><h1>Despesa não encontrada</h1><p className="muted">{id}</p>{voltar}</div>;
-  const podeAlterar = socio || (d.criado_por === pessoa.id && d.tipo !== 'suportado_por_socio' && d.tratamento === 'corrente');
+  const podeAlterar = socio || ((pessoa.perfil === 'colaboradora' || d.criado_por === pessoa.id) && d.tipo !== 'suportado_por_socio' && d.tratamento === 'corrente');
   const aliasPor = new Map<string, string[]>();
   for (const a of aliases ?? []) aliasPor.set(a.projeto_id, [...(aliasPor.get(a.projeto_id) ?? []), a.texto]);
   const categorias = (cats ?? []).map((c) => c.nome);
@@ -33,9 +33,9 @@ export default async function AlterarDespesa({ params }: { params: Promise<{ id:
   return (
     <>
       <div className="cab"><div><h1>Alterar despesa</h1><div className="muted">{d.id} · {curta(d.data)}{d.subcategoria ? ` · ${d.categoria} › ${d.subcategoria}` : ''}{ativo ? ` · ficha de ativo ${ativo.id}` : ''}</div></div>{voltar}</div>
-      {!podeAlterar ? <div className="aviso">Só quem lançou esta despesa, ou um sócio, a pode alterar.</div> : (
+      {!podeAlterar ? <div className="aviso">Esta despesa só pode ser alterada pelos sócios.</div> : (
         <div className="card" style={{ maxWidth: 760 }}>
-          <NovaDespesaForm hoje={hojeLisboa()} socio={socio} euId={pessoa.id}
+          <NovaDespesaForm podeApagar={socio || pessoa.perfil === 'colaboradora'} hoje={hojeLisboa()} socio={socio} euId={pessoa.id}
             projetos={(projetos ?? []).map((p) => ({ id: p.id, nome: p.nome, aliases: aliasPor.get(p.id) }))}
             pessoas={pessoas ?? []} externos={externos ?? []} categorias={categorias}
             nomesSocios={Object.fromEntries((nomes ?? []).map((n) => [n.exercicio, n.nome]))}

@@ -54,5 +54,18 @@ describe.runIf(temDados)('espaço pessoal, gestor, fechar projeto e números de 
     expect(p.estado).toBe('concluido'); expect(p.fechado_em).not.toBeNull();
     await como('a', `select public.reabrir_projeto('${proj}')`);
     expect((await db.query<{ estado: string }>(`select estado from projeto where id = '${proj}'`)).rows[0].estado).not.toBe('concluido');
+
+    // a Adriana trata das despesas gerais e de projetos (de qualquer pessoa), mas não vê investimentos nem PAÇO
+    const nB = async (sql: string) => Number(Object.values((await como<Record<string, unknown>>('b', sql))[0])[0]);
+    expect(await nB(`select count(*) from despesa where projeto_id is null and tipo <> 'suportado_por_socio' and tratamento = 'corrente'`)).toBeGreaterThan(0);
+    expect(await nB(`select count(*) from despesa where tratamento = 'investimento' or tipo = 'suportado_por_socio'`)).toBe(0);
+    const geral = String((await db.query<{ id: string }>(`select id from despesa d where projeto_id is null and tipo = 'pago_pela_casota' and tratamento = 'corrente' and not exists (select 1 from ativo a where a.despesa_id = d.id) order by id limit 1`)).rows[0].id);
+    const inv = String((await db.query<{ id: string }>(`select id from despesa where tratamento = 'investimento' order by id limit 1`)).rows[0].id);
+    await como('b', `update despesa set descricao = 'corrigida pela Adriana' where id = '${geral}'; update despesa set descricao = 'x' where id = '${inv}';`);
+    expect((await db.query<{ descricao: string }>(`select descricao from despesa where id in ('${geral}', '${inv}') order by id = '${geral}' desc`)).rows.map((r) => r.descricao)[0]).toBe('corrigida pela Adriana');
+    expect((await db.query<{ descricao: string }>(`select descricao from despesa where id = '${inv}'`)).rows[0].descricao).not.toBe('x');
+    await como('b', `delete from despesa where id = '${geral}'; delete from despesa where id = '${inv}';`);
+    expect(Number((await db.query<{ c: number }>(`select count(*)::int c from despesa where id in ('${geral}', '${inv}')`)).rows[0].c)).toBe(1);
+    expect(Number((await db.query<{ c: number }>(`select count(*)::int c from registo_apagado where chave = '${geral}'`)).rows[0].c)).toBe(1);
   });
 });

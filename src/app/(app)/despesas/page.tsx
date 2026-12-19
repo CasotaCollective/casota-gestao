@@ -21,7 +21,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
   const ano = Number(sp.ano) || Number(hojeLisboa().slice(0, 4));
 
   const busca = palavras(sp.q ?? '');
-  const duplicadas = comoColab ? [] : await despesasDuplicadas(sb);
+  const duplicadas = await despesasDuplicadas(sb);
   const dupIds = duplicadas.flat();
   const filtrar = () => { let q = sb.from('despesa')
     .select('id, data, descricao, fornecedor_texto, total, custo_liquido, categoria, subcategoria, compensa_projeto_id, tipo, tratamento, anos_amortizacao, projeto_id, scan_bizdocs, possivel_investimento, por_rever, reembolsado_em, pago_em, criado_por, projeto:projeto!despesa_projeto_id_fkey(nome), pago:pessoa!despesa_pago_por_pessoa_fkey(nome), externo:pessoa_externa(nome, iban)')
@@ -32,7 +32,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
   else q = q.gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`);
   if (sp.projeto === 'geral') q = q.is('projeto_id', null).neq('tipo', 'suportado_por_socio');
   else if (sp.projeto) q = q.eq('projeto_id', sp.projeto);
-  if (comoColab) q = q.not('projeto_id', 'is', null).neq('tipo', 'suportado_por_socio').eq('tratamento', 'corrente');
+  if (comoColab) q = q.neq('tipo', 'suportado_por_socio').eq('tratamento', 'corrente');
   if (sp.tipo && TIPOS[sp.tipo]) q = q.eq('tipo', sp.tipo);
   for (const w of busca) q = q.ilike('pesquisa', `%${w}%`);
   if (sp.categoria) q = q.eq('categoria', sp.categoria);
@@ -45,13 +45,13 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
   const falha: { message?: string } = {};
   const [despesas, { count: pendentes }, { data: projetos }, { data: atalho }, { data: nomeSocios }, { count: porDecidir }, { data: porPagarDb }] = await Promise.all([
     todos((de, ate) => filtrar().range(de, ate)).catch((e: Error) => { falha.message = e.message; return []; }),
-    comoColab ? sb.from('despesa').select('id', { count: 'exact', head: true }).eq('scan_bizdocs', false).not('projeto_id', 'is', null).neq('tipo', 'suportado_por_socio').eq('tratamento', 'corrente')
+    comoColab ? sb.from('despesa').select('id', { count: 'exact', head: true }).eq('scan_bizdocs', false).neq('tipo', 'suportado_por_socio').eq('tratamento', 'corrente')
       : sb.from('despesa').select('id', { count: 'exact', head: true }).eq('scan_bizdocs', false),
     sb.from('projeto').select('id, nome').order('nome'),
     sb.from('parametro').select('valor').eq('chave', 'bizdocs_url').order('exercicio', { ascending: false }).limit(1).maybeSingle(),
     sb.from('pagamentos_socios_nome').select('nome').eq('exercicio', ano).maybeSingle(),
     sb.from('despesa').select('id', { count: 'exact', head: true }).eq('possivel_investimento', true),
-    comoColab ? sb.from('despesa').select('id, tipo, total').not('projeto_id', 'is', null).eq('tratamento', 'corrente').or('and(tipo.eq.adiantamento,reembolsado_em.is.null),and(tipo.eq.por_pagar,pago_em.is.null)')
+    comoColab ? sb.from('despesa').select('id, tipo, total').neq('tipo', 'suportado_por_socio').eq('tratamento', 'corrente').or('and(tipo.eq.adiantamento,reembolsado_em.is.null),and(tipo.eq.por_pagar,pago_em.is.null)')
       : sb.from('despesa').select('id, tipo, total').or('and(tipo.eq.adiantamento,reembolsado_em.is.null),and(tipo.eq.por_pagar,pago_em.is.null)'),
   ]);
   const adiantPend = (porPagarDb ?? []).filter((d) => d.tipo === 'adiantamento'), porPagarPend = (porPagarDb ?? []).filter((d) => d.tipo === 'por_pagar');
@@ -103,7 +103,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
       {sp.alterada && <div className="aviso good">Despesa {sp.alterada} alterada.</div>}
       {sp.apagada && <div className="aviso good">Despesa {sp.apagada} apagada. Não volta a entrar nas importações do Excel.</div>}
       <div className="cab">
-        <div><h1>Despesas {ano}</h1><div className="muted">{busca.length ? `Resultados para «${(sp.q ?? '').trim()}» · ` : ''}{sp.categoria ? <>{sp.categoria}{sp.sub ? ` · ${sp.sub}` : ''} (<Link href={filtro({ categoria: undefined, sub: undefined })}>tirar</Link>) · </> : ''}{nomeProjeto ?? (socio ? 'Todas as despesas' : 'Despesas de projetos')}</div></div>
+        <div><h1>Despesas {ano}</h1><div className="muted">{busca.length ? `Resultados para «${(sp.q ?? '').trim()}» · ` : ''}{sp.categoria ? <>{sp.categoria}{sp.sub ? ` · ${sp.sub}` : ''} (<Link href={filtro({ categoria: undefined, sub: undefined })}>tirar</Link>) · </> : ''}{nomeProjeto ?? (socio ? 'Todas as despesas' : 'Despesas gerais e de projetos')}</div></div>
         <div style={{ display: 'flex', gap: 8 }}>
           <a className="btn" href={`/api/exportar/despesas?${new URLSearchParams(Object.entries({ ...sp, ano: String(ano) }).filter(([k, v]) => v && k !== 'ok') as [string, string][])}`}>Exportar Excel</a>
           <Link className="btn pri" href="/despesas/nova">+ Lançar despesa</Link>
@@ -147,7 +147,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
                 const ext = um(d.externo as { nome: string; iban: string | null } | { nome: string; iban: string | null }[] | null);
                 return (
                   <tr key={d.id}>
-                    <td className="n small">{curta(d.data)}<div className="muted">{d.id}</div>{(socio || d.criado_por === pessoa.id) && !comoColab && <Link className="small" href={`/despesas/${d.id}`}>Alterar</Link>}</td>
+                    <td className="n small">{curta(d.data)}<div className="muted">{d.id}</div>{(socio || (pessoa.perfil === 'colaboradora' && d.tipo !== 'suportado_por_socio' && d.tratamento === 'corrente')) && !comoColab && <Link className="small" href={`/despesas/${d.id}`}>Alterar</Link>}</td>
                     <td><b>{d.descricao}</b><div className="small muted">{[d.fornecedor_texto, d.categoria].filter(Boolean).join(' · ')}</div>
                       {d.tratamento === 'investimento' && <span className="tag acc">Investimento · {d.anos_amortizacao} anos</span>}
                       {d.por_rever && <span className="tag warn" title="Fica registada mas não entra nas contas até ser decidido o que fazer">Por rever · não conta</span>}

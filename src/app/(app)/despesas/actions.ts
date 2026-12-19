@@ -121,7 +121,7 @@ export async function editarDespesa(id: string, d: NovaDespesa): Promise<{ id?: 
 
 export async function apagarDespesa(id: string): Promise<{ erro?: string }> {
   const { sb, pessoa } = await sessao();
-  if (!pessoa || !eSocio(pessoa)) return { erro: 'Só os sócios apagam despesas.' };
+  if (!pessoa || !(eSocio(pessoa) || pessoa.perfil === 'colaboradora')) return { erro: 'Só os sócios e a Adriana apagam despesas.' };
   const { data: at } = await sb.from('ativo').select('id').eq('despesa_id', id).maybeSingle();
   if (at) return { erro: `Esta despesa tem a ficha de ativo ${at.id}. Apaga ou desliga primeiro o ativo em Exercício › Ativos e contabilidade.` };
   const { error, count } = await sb.from('despesa').delete({ count: 'exact' }).eq('id', id);

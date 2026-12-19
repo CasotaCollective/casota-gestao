@@ -17,8 +17,8 @@ export interface DespesaInicial {
   scan: boolean; possivel: boolean;
 }
 
-export function NovaDespesaForm({ hoje, socio, euId, projetos, pessoas, externos, nomesSocios, categorias, inicial }: {
-  hoje: string; socio: boolean; euId: string; projetos: OpcaoProjeto[]; categorias: string[]; inicial?: DespesaInicial;
+export function NovaDespesaForm({ podeApagar = false, hoje, socio, euId, projetos, pessoas, externos, nomesSocios, categorias, inicial }: {
+  podeApagar?: boolean; hoje: string; socio: boolean; euId: string; projetos: OpcaoProjeto[]; categorias: string[]; inicial?: DespesaInicial;
   pessoas: { id: string; nome: string; perfil: string }[]; externos: { id: string; nome: string; iban: string | null }[]; nomesSocios: Record<number, string>;
 }) {
   const router = useRouter();
@@ -181,7 +181,7 @@ export function NovaDespesaForm({ hoje, socio, euId, projetos, pessoas, externos
       {erro && <p className="erro small" style={{ margin: 0 }}>{erro}</p>}
       <div style={{ display: 'flex', gap: 8 }}>
         <button className="btn pri" disabled={p}>{p ? 'A guardar…' : inicial ? 'Guardar alterações' : 'Lançar despesa'}</button>
-        {inicial && socio && <button type="button" className="btn lixo" style={{ marginLeft: 'auto' }} disabled={p} onClick={apagar}>Apagar despesa</button>}
+        {inicial && podeApagar && <button type="button" className="btn lixo" style={{ marginLeft: 'auto' }} disabled={p} onClick={apagar}>Apagar despesa</button>}
       </div>
     </form>
   );
