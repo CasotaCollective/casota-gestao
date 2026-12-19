@@ -88,7 +88,7 @@ export function NovaDespesaForm({ podeApagar = false, hoje, socio, euId, projeto
     ['pago_pela_casota', 'Pago pela Casota', 'Saiu da conta ou cartão da empresa'],
     ['por_pagar', 'Por pagar', 'A Casota ainda vai pagar ao fornecedor'],
     ['adiantamento', 'Adiantamento', 'Alguém pagou do seu bolso e tem de ser reembolsado'],
-    ...(socio ? [['suportado_por_socio', 'Pagamento de sócio', 'Sócio pagou com o NIF da Casota (não é reembolsado)'] as [TipoPag, string, string]] : []),
+    ['suportado_por_socio', 'Pagamento de sócio (PAÇO)', 'Sócio pagou com o NIF da Casota (não é reembolsado)'],
   ];
 
   return (
@@ -118,7 +118,7 @@ export function NovaDespesaForm({ podeApagar = false, hoje, socio, euId, projeto
         <div style={{ display: 'grid', gap: 6 }}>
           {tipos.map(([k, t, s]) => (
             <label key={k} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', color: 'var(--ink)', fontSize: 14, cursor: 'pointer' }}>
-              <input type="radio" name="tipo" checked={tipo === k} onChange={() => setTipo(k)} style={{ width: 'auto', marginTop: 3 }} />
+              <input type="radio" name="tipo" checked={tipo === k} onChange={() => { setTipo(k); if (k === 'suportado_por_socio' && !socios.some((x) => x.id === quem)) setQuem(socios[0]?.id ?? ''); }} style={{ width: 'auto', marginTop: 3 }} />
               <span><b>{t}</b> <span className="muted small">· {s}</span></span>
             </label>
           ))}
@@ -147,15 +147,15 @@ export function NovaDespesaForm({ podeApagar = false, hoje, socio, euId, projeto
       {tipo === 'suportado_por_socio' ? (
         <div className="card" style={{ padding: 12, display: 'grid', gap: 10 }}>
           <Campo rotulo="Sócio que pagou"><select value={quem} onChange={(e) => setQuem(e.target.value)}>{socios.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></Campo>
-          <p className="small muted" style={{ margin: 0 }}>Entra em <b>{nomeSocios ?? `Pagamentos de sócios ${ano}`}</b>{!nomeSocios ? ' (nome do ano ainda por definir)' : ''}. Conta como custo da empresa, sem projeto e sem reembolso.</p>
+          <p className="small muted" style={{ margin: 0 }}>Entra em <b>{nomeSocios ?? `Pagamentos de sócios ${ano}`}</b>{!nomeSocios ? ' (nome do ano ainda por definir)' : ''}. Conta como custo da empresa, sem projeto e sem reembolso.{!socio ? ' Um sócio vai ver se é investimento.' : ''}</p>
         </div>
       ) : (
         <div style={{ display: 'grid', gap: 6 }}>
           <div className="small muted">Projeto</div>
           {!geral && <EscolherProjeto projetos={projetos} atividades={[]} comAtividades={false} valor={projeto} onChange={setProjeto} criar={criarProjeto} />}
-          {socio && <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--ink)', fontSize: 14 }}>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--ink)', fontSize: 14 }}>
             <input type="checkbox" checked={geral} onChange={(e) => setGeral(e.target.checked)} style={{ width: 'auto' }} /> Despesa geral da Casota (sem projeto)
-          </label>}
+          </label>
         </div>
       )}
 

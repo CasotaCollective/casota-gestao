@@ -45,9 +45,14 @@ async function prepararDespesa({ sb, pessoa }: Sessao, d: NovaDespesa): Promise<
     if (!(liquido >= 0) || liquido > total) return { erro: 'No regime misto, escreve o custo líquido (entre 0 e o total).' };
   } else if (d.regime in REGIMES_IVA) liquido = custoLiquido(total, d.regime as RegimeIva);
   else return { erro: 'Escolhe o regime de IVA.' };
-  if (!socio && (d.tipo === 'suportado_por_socio' || d.investimento)) return { erro: 'Só os sócios lançam investimentos e pagamentos de sócios.' };
+  if (!socio && d.investimento) return { erro: 'Só os sócios lançam investimentos. Marca «Pode ser um investimento» e um sócio decide.' };
+  if (!socio && d.tipo === 'suportado_por_socio' && pessoa.perfil !== 'colaboradora') return { erro: 'Só os sócios e a Adriana lançam pagamentos de sócios.' };
   if (d.investimento && !(Number(d.anos) >= 1 && Number(d.anos) <= 20)) return { erro: 'Indica em quantos anos o investimento é amortizado.' };
-  if (d.tipo === 'suportado_por_socio' && !d.pagoPorPessoa) return { erro: 'Indica que sócio pagou.' };
+  if (d.tipo === 'suportado_por_socio') {
+    if (!d.pagoPorPessoa) return { erro: 'Indica que sócio pagou.' };
+    const { data: quem } = await sb.from('pessoa').select('perfil').eq('id', d.pagoPorPessoa).maybeSingle();
+    if (quem?.perfil !== 'socio') return { erro: 'Num pagamento de sócio, escolhe o sócio que pagou.' };
+  }
 
   let pagoPorPessoa: string | null = null, pagoPorExterno: string | null = null;
   if (d.tipo === 'suportado_por_socio') pagoPorPessoa = d.pagoPorPessoa!;
@@ -68,7 +73,8 @@ async function prepararDespesa({ sb, pessoa }: Sessao, d: NovaDespesa): Promise<
     custo_liquido: liquido, categoria, tratamento: d.investimento ? 'investimento' : 'corrente',
     anos_amortizacao: d.investimento ? Number(d.anos) : null, tipo: d.tipo,
     projeto_id: d.tipo === 'suportado_por_socio' ? null : d.projetoId, pago_por_pessoa: pagoPorPessoa, pago_por_externo: pagoPorExterno,
-    scan_bizdocs: d.scan, possivel_investimento: !socio && !!d.possivelInvestimento,
+    // PAÇO lançado pela equipa fica «por classificar» até um sócio decidir se é investimento
+    scan_bizdocs: d.scan, possivel_investimento: !socio && (!!d.possivelInvestimento || d.tipo === 'suportado_por_socio'),
   } };
 }
 
@@ -100,7 +106,7 @@ export async function editarDespesa(id: string, d: NovaDespesa): Promise<{ id?: 
   const s = await sessao();
   const { sb, pessoa } = s;
   if (!pessoa) return { erro: 'Conta sem pessoa associada.' };
-  const { data: antes } = await sb.from('despesa').select('id, categoria, tratamento, possivel_investimento').eq('id', id).maybeSingle();
+  const { data: antes } = await sb.from('despesa').select('id, categoria, tratamento, tipo, possivel_investimento').eq('id', id).maybeSingle();
   if (!antes) return { erro: 'Despesa não encontrada.' };
   const repetida = await perguntaRepetida(s, d, id);
   if (repetida) return { repetida };
@@ -112,6 +118,8 @@ export async function editarDespesa(id: string, d: NovaDespesa): Promise<{ id?: 
   if (erro || !linha) return { erro };
   if (linha.categoria !== antes.categoria) linha.subcategoria = null;
   if (eSocio(pessoa)) delete linha.possivel_investimento;      // só a equipa marca «pode ser investimento»; o sócio decide noutro sítio
+  else if (antes.tipo === 'suportado_por_socio' && d.tipo === 'suportado_por_socio')
+    linha.possivel_investimento = antes.possivel_investimento || !!d.possivelInvestimento;   // se o sócio já decidiu, não volta a pedir
   const { error, count } = await sb.from('despesa').update(linha, { count: 'exact' }).eq('id', id);
   if (error) return { erro: erroBonito(error.message) };
   if (!count) return { erro: 'Não tens permissão para alterar esta despesa.' };
@@ -157,5 +165,16 @@ export async function decidirInvestimento(id: string, anos: number | null): Prom
     : { possivel_investimento: false, tratamento: 'investimento', anos_amortizacao: anos }).eq('id', id);
   if (error) return { erro: error.message };
   revalidatePath('/despesas');
+  return {};
+}
+
+/** O sócio confirma de uma vez que nenhuma das despesas por classificar é investimento. */
+export async function nenhumaInvestimento(ids: string[]): Promise<{ erro?: string }> {
+  const { sb, pessoa } = await sessao();
+  if (!pessoa || !eSocio(pessoa)) return { erro: 'Só os sócios decidem investimentos.' };
+  if (!ids.length) return {};
+  const { error } = await sb.from('despesa').update({ possivel_investimento: false }).in('id', ids).eq('possivel_investimento', true);
+  if (error) return { erro: erroBonito(error.message) };
+  revalidatePath('/despesas', 'layout'); revalidatePath('/');
   return {};
 }

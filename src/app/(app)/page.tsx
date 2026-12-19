@@ -76,7 +76,7 @@ export default async function Inicio() {
   const adiant = (pendPag ?? []).filter((d) => d.tipo === 'adiantamento'), porPagar = (pendPag ?? []).filter((d) => d.tipo === 'por_pagar');
   if (adiant.length) alertas.push({ nivel: 'info', texto: <><b>{adiant.length} {adiant.length === 1 ? 'adiantamento' : 'adiantamentos'} por reembolsar</b> ({eur(adiant.reduce((a, d) => a + num(d.total), 0))} com IVA).</>, href: '/despesas?tipo=adiantamento', acao: 'Ver' });
   if (porPagar.length) alertas.push({ nivel: 'warn', texto: <><b>{porPagar.length} {porPagar.length === 1 ? 'despesa por pagar' : 'despesas por pagar'}</b> ({eur(porPagar.reduce((a, d) => a + num(d.total), 0))} com IVA).</>, href: '/despesas?tipo=por_pagar', acao: 'Ver' });
-  if (porDecidir) alertas.push({ nivel: 'info', texto: <><b>{porDecidir} {porDecidir === 1 ? 'despesa assinalada' : 'despesas assinaladas'} como possível investimento.</b></>, href: '/despesas?scan=investimento', acao: 'Decidir' });
+  if (porDecidir) alertas.push({ nivel: 'info', texto: <><b>{porDecidir} {porDecidir === 1 ? 'despesa por classificar' : 'despesas por classificar'}</b>: PAÇO lançadas pela Adriana ou possíveis investimentos. Ver se alguma é investimento.</>, href: '/despesas?scan=investimento', acao: 'Decidir' });
   if (ex.porRever.n) alertas.push({ nivel: 'info', texto: <><b>{ex.porRever.n} {ex.porRever.n === 1 ? 'despesa por rever' : 'despesas por rever'}</b> ({eur(ex.porRever.valor)}), fora das contas.</>, href: `/exercicio?ano=${ano}`, acao: 'Ver' });
   for (const f of fixasSS ?? []) {
     if (!f.taxa_ss_fim) continue;

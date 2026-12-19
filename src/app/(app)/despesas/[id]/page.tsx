@@ -24,7 +24,7 @@ export default async function AlterarDespesa({ params }: { params: Promise<{ id:
   ]);
   const voltar = <Link className="btn sm" href="/despesas">‹ Voltar às despesas</Link>;
   if (!d) return <div className="card"><h1>Despesa não encontrada</h1><p className="muted">{id}</p>{voltar}</div>;
-  const podeAlterar = socio || ((pessoa.perfil === 'colaboradora' || d.criado_por === pessoa.id) && d.tipo !== 'suportado_por_socio' && d.tratamento === 'corrente');
+  const podeAlterar = socio || ((pessoa.perfil === 'colaboradora' || (d.criado_por === pessoa.id && d.tipo !== 'suportado_por_socio')) && d.tratamento === 'corrente');
   const aliasPor = new Map<string, string[]>();
   for (const a of aliases ?? []) aliasPor.set(a.projeto_id, [...(aliasPor.get(a.projeto_id) ?? []), a.texto]);
   const categorias = (cats ?? []).map((c) => c.nome);

@@ -7,7 +7,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
   let pendentes = 0;
   if (pessoa) {
     let q = sb.from('despesa').select('id', { count: 'exact', head: true }).eq('scan_bizdocs', false);
-    if (verComo && !eSocio(pessoa)) q = q.neq('tipo', 'suportado_por_socio').eq('tratamento', 'corrente');   // o que a pessoa vê
+    if (verComo && !eSocio(pessoa)) q = q.eq('tratamento', 'corrente');   // o que a pessoa vê
     const { count } = await q;
     pendentes = count ?? 0;
   }
