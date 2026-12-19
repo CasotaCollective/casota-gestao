@@ -19,7 +19,7 @@ export async function carregarExercicio(sb: SupabaseClient, ano: number, ateMes 
       .or(`and(data.gte.${ano}-01-01,data.lte.${ano}-12-31),tratamento.eq.investimento`).order('id').range(de, ate)),
     sb.from('ativo').select('id, descricao, valor, vida_anos, inicio, acumulada_toc_inicial, suportado_por_socio, provisorio, despesa_id, abate_data, amortizacao_confirmada(exercicio, valor)'),
     sb.from('pagamentos_socios_nome').select('nome').eq('exercicio', ano).maybeSingle(),
-    sb.from('parametro').select('chave, valor').eq('exercicio', ano).in('chave', ['pagamentos_por_conta', 'irc_ajustamentos', 'irc_tributacoes_autonomas']),   // só deste ano
+    sb.from('parametro').select('chave, valor').eq('exercicio', ano).in('chave', ['pagamentos_por_conta', 'irc_ajustamentos', 'irc_tributacoes_autonomas', 'irc_notas']),   // só deste ano
   ]);
   const taxa = Number(p.taxa_ss_patronal ?? 0.2375);
   const linhas = (fixasDb ?? []).map((l) => {
@@ -49,7 +49,8 @@ export async function carregarExercicio(sb: SupabaseClient, ano: number, ateMes 
   const taxas = { pme: n('irc_pme', 0.15), geral: n('irc_geral', 0.19), limitePme: n('irc_limite_pme', 50000), derrama: n('derrama', 0.015), pagamentosPorConta: Number(doAno('pagamentos_por_conta') ?? 0) || 0,
     ajustamentos: Number(doAno('irc_ajustamentos')) || 0, tributacoesAutonomas: Number(doAno('irc_tributacoes_autonomas')) || 0 };
   const r = calcExercicio({ ano, ateMes, faturado: faturas.reduce((a, f) => a + num(f.base), 0), outrosProveitos: outrosPeriodo, fixas, despesas: ds, ativos: as, taxas });
-  return { ...r, pessoal: Math.round(pessoal * 100) / 100, taxas, outros: listaOutros, nomeSocios: nomeSocios?.nome ?? 'Pagamentos de sócios', fimPeriodo, nFaturas: faturas.length };
+  const notasIrc = typeof doAno('irc_notas') === 'string' ? (doAno('irc_notas') as string) : '';
+  return { ...r, pessoal: Math.round(pessoal * 100) / 100, taxas, notasIrc, outros: listaOutros, nomeSocios: nomeSocios?.nome ?? 'Pagamentos de sócios', fimPeriodo, nFaturas: faturas.length };
 }
 
 /** Previsão do fim do ano: o que já está registado + o que falta faturar nos projetos adjudicados + as despesas externas

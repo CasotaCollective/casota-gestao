@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { hojeLisboa, curta } from '@/lib/datas';
+import { eur, h, num } from '@/lib/formato';
 import { Lista } from '../Lista';
 import { DadosProjeto, LinhasRapidas, DuplicarDia } from './Componentes';
 import { Cronograma } from '@/components/Cronograma';
@@ -8,7 +9,7 @@ import { urlsFotos } from '../actions';
 import { CAMPOS_MARCO, CAMPOS_TAREFA, CAMPOS_EQUIPA, CAMPOS_LOCAL, CAMPOS_SHOT, CAMPOS_PAPEL, CAMPOS_CANDIDATO, CAMPOS_CALLSHEET, CAMPOS_LINHA_CS, SECCOES_TAREFA, ESTADOS_CAND, corDe, linkGoogleCalendar, pesquisaMapa } from '@/lib/producao';
 
 /** Separadores da produção de um projeto (usados na ficha do projeto e em Produção). */
-export const SECS_PRODUCAO = [['resumo', 'Resumo'], ['calendario', 'Calendário e tarefas'], ['equipa', 'Equipa e locais'], ['callsheets', 'Call sheets'], ['shotlist', 'Shotlist'], ['casting', 'Casting'], ['documentos', 'Documentos']] as const;
+export const SECS_PRODUCAO = [['resumo', 'Resumo'], ['gastos', 'Horas e orçamento'], ['calendario', 'Calendário e tarefas'], ['equipa', 'Equipa e locais'], ['callsheets', 'Call sheets'], ['shotlist', 'Shotlist'], ['casting', 'Casting'], ['documentos', 'Documentos']] as const;
 type L = Record<string, unknown> & { id: number };
 const d10 = (x: unknown) => (x ? String(x).slice(0, 10) : null);
 
@@ -32,6 +33,7 @@ export async function SeccoesProducao({ sb, id, sec, base }: { sb: SupabaseClien
   const fixo = { projeto_id: id };
   const pasta = `${id}`;
   const caminhos = [...(locais ?? []).flatMap((l) => l.fotos ?? []), ...(papeis ?? []).flatMap((x) => x.referencias ?? []), ...(shots ?? []).map((s) => s.referencia).filter(Boolean), ...(candidatos ?? []).flatMap((c) => c.fotos ?? [])] as string[];
+  const numerosProd = sec === 'gastos' ? ((await sb.rpc('producao_numeros', { p_projeto: id })).data as NumerosProducao | null) : null;
   const fotos = sec === 'equipa' || sec === 'shotlist' || sec === 'casting' ? await urlsFotos(caminhos).catch(() => ({})) : {};
   const nomePessoa = new Map((pessoas ?? []).map((x) => [x.id, x.nome]));
   const tarefasL = (tarefas ?? []).map((t) => ({ ...t, _resp: t.responsavel ? nomePessoa.get(t.responsavel) : null, _prazo: t.prazo ? `até ${curta(t.prazo)}` : null })) as L[];
@@ -70,6 +72,8 @@ export async function SeccoesProducao({ sb, id, sec, base }: { sb: SupabaseClien
           <section className="card"><h2>Pasta e notas</h2><DadosProjeto projeto={id} drive={p.drive_url ?? ''} notas={p.producao_notas ?? ''} /></section>
         </div>
       )}
+
+      {sec === 'gastos' && <HorasEOrcamento d={numerosProd} />}
 
       {sec === 'calendario' && (
         <div className="grid g2" style={{ alignItems: 'start' }}>
@@ -179,5 +183,66 @@ export async function SeccoesProducao({ sb, id, sec, base }: { sb: SupabaseClien
         </div>
       )}
     </>
+  );
+}
+
+type NumerosProducao = {
+  fonte: 'app' | 'excel' | null; horas_previstas: Record<string, number> | null; horas: Record<string, number>; oferecidas: number;
+  por_pessoa: { nome: string; horas: number }[];
+  linhas: { fase: string; tipo: string; servico: string; detalhe: string | null; categoria: string | null; custo: number }[];
+  gasto: { categoria: string; subcategoria: string | null; valor: number; n: number }[];
+};
+const FASES_H = ['Pré-produção', 'Produção', 'Pós-produção'];
+const TIPO_CUSTO: Record<string, string> = { 'Custo direto': 'Compra / aluguer', 'Subcontratação': 'Subcontratação', 'Direitos terceiros': 'Direitos de terceiros' };
+
+/** Horas por fase (previstas e gastas) e o dinheiro previsto para gastos de produção, sem valores de venda nem margem. */
+function HorasEOrcamento({ d }: { d: NumerosProducao | null }) {
+  if (!d) return <div className="card"><p className="muted">Sem dados.</p></div>;
+  const prev = d.horas_previstas ?? {};
+  const totalPrev = FASES_H.reduce((a, f) => a + num(prev[f]), 0) || num(prev.total);
+  const gastas = Object.values(d.horas).reduce((a, x) => a + num(x), 0);
+  const previstoCustos = d.linhas.reduce((a, l) => a + num(l.custo), 0);
+  const gastoTotal = d.gasto.reduce((a, g) => a + num(g.valor), 0);
+  const barra = (usado: number, total: number) => total > 0 ? <div className={`barra ${usado > total ? 'mais' : 'ok'}`}><i style={{ width: `${Math.min(usado / total, 1) * 100}%` }} /></div> : null;
+  const porFase = new Map<string, NumerosProducao['linhas']>();
+  for (const l of d.linhas) porFase.set(l.fase, [...(porFase.get(l.fase) ?? []), l]);
+  return (
+    <div className="grid g2" style={{ alignItems: 'start' }}>
+      <section className="card tabela">
+        <h2>Horas</h2>
+        <table>
+          <thead><tr><th>Fase</th><th className="r">Previstas</th><th className="r">Gastas</th><th className="r">Faltam</th></tr></thead>
+          <tbody>
+            {FASES_H.map((f) => { const p = prev[f] === undefined ? null : num(prev[f]); const g = num(d.horas[f]); return (
+              <tr key={f}><td>{f}</td><td className="r n">{p === null ? '—' : h(p)}</td><td className="r n">{h(g)}</td>
+                <td className={`r n ${p !== null && g > p ? 'alerta' : 'muted'}`}>{p === null ? '' : g > p ? `+${h(g - p)} a mais` : h(p - g)}</td></tr>); })}
+            {num(d.horas['Sem fase']) > 0 && <tr className="small"><td className="muted">Sem fase</td><td /><td className="r n muted">{h(num(d.horas['Sem fase']))}</td><td /></tr>}
+            <tr style={{ fontWeight: 700 }}><td>Total</td><td className="r n">{totalPrev ? h(totalPrev) : '—'}</td><td className="r n">{h(gastas)}</td><td className={`r n ${totalPrev && gastas > totalPrev ? 'alerta' : ''}`}>{totalPrev ? (gastas > totalPrev ? `+${h(gastas - totalPrev)}` : h(totalPrev - gastas)) : ''}</td></tr>
+          </tbody>
+        </table>
+        {totalPrev > 0 && <div style={{ marginTop: 10 }}><div className="small muted" style={{ marginBottom: 4 }}>{Math.round((gastas / totalPrev) * 100)}% das horas previstas</div>{barra(gastas, totalPrev)}</div>}
+        {d.oferecidas > 0 && <p className="small muted">Inclui {h(d.oferecidas)} oferecidas ao projeto (saíram do banco de horas de quem as ofereceu).</p>}
+        {!d.fonte && <p className="small muted">Ainda sem orçamento adjudicado: não há horas previstas.</p>}
+        {d.por_pessoa.length > 0 && <><div className="small muted" style={{ fontWeight: 600, marginTop: 12 }}>Por pessoa</div>
+          <table className="small"><tbody>{d.por_pessoa.map((x) => <tr key={x.nome}><td>{x.nome}</td><td className="r n">{h(num(x.horas))}</td></tr>)}</tbody></table></>}
+      </section>
+      <section className="card tabela">
+        <h2>Gastos de produção</h2>
+        <div className="orc-res">
+          <span>Previsto no orçamento</span><b className="n">{d.fonte === 'app' ? eur(previstoCustos) : '—'}</b>
+          <span>Já lançado nas despesas</span><b className="n">{eur(gastoTotal)}</b>
+          {d.fonte === 'app' && <><span className="sep">Ainda disponível</span><b className={`n sep ${gastoTotal > previstoCustos ? 'erro' : 'ok'}`}>{eur(previstoCustos - gastoTotal)}</b></>}
+        </div>
+        {d.fonte === 'app' && previstoCustos > 0 && <div style={{ marginTop: 8 }}>{barra(gastoTotal, previstoCustos)}</div>}
+        {d.fonte !== 'app' && <p className="small muted">O orçamento deste projeto não foi feito na app, por isso não há o detalhe dos gastos previstos.</p>}
+        {d.linhas.length > 0 && <><div className="small muted" style={{ fontWeight: 600, marginTop: 12 }}>Previsto, por fase</div>
+          <table className="small"><tbody>
+            {[...porFase.entries()].map(([f, ls]) => ls.map((l, i) => <tr key={f + i}><td>{i === 0 ? <b>{f}</b> : ''}</td><td>{l.servico}{l.detalhe ? <span className="muted"> · {l.detalhe}</span> : null}<div className="muted">{TIPO_CUSTO[l.tipo] ?? l.tipo}</div></td><td className="r n">{eur(num(l.custo))}</td></tr>))}
+          </tbody></table></>}
+        {d.gasto.length > 0 && <><div className="small muted" style={{ fontWeight: 600, marginTop: 12 }}>Lançado, por categoria</div>
+          <table className="small"><tbody>{d.gasto.map((g) => <tr key={g.categoria + (g.subcategoria ?? '')}><td>{g.categoria}{g.subcategoria ? <span className="muted"> · {g.subcategoria}</span> : null}<div className="muted">{g.n} {g.n === 1 ? 'despesa' : 'despesas'}</div></td><td className="r n">{eur(num(g.valor))}</td></tr>)}</tbody></table></>}
+        <p className="small muted" style={{ marginBottom: 0 }}>Valores sem IVA. Só os gastos de produção (compras, alugueres, subcontratações, direitos de terceiros): o valor do projeto não aparece aqui.</p>
+      </section>
+    </div>
   );
 }

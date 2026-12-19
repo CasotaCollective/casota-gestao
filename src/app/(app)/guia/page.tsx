@@ -6,7 +6,7 @@ const S = ({ id, t, children }: { id: string; t: string; children: React.ReactNo
 export default async function Guia() {
   const { pessoa } = await sessao();
   const socio = eSocio(pessoa);
-  const indice: [string, string, boolean][] = [['entrar', 'Entrar', true], ['horas', 'Horas', true], ['despesas', 'Despesas', true], ['producao', 'Produção', true], ['fecho', 'Fecho do mês', socio], ['orcamentos', 'Orçamentos', socio], ['paginas', 'Restantes páginas', socio], ['rotina', 'Rotina', true]];
+  const indice: [string, string, boolean][] = [['entrar', 'Entrar', true], ['espaco', 'O meu espaço', true], ['horas', 'Horas', true], ['despesas', 'Despesas', true], ['producao', 'Produção', true], ['fecho', 'Fecho do mês', socio], ['orcamentos', 'Orçamentos', socio], ['paginas', 'Restantes páginas', socio], ['rotina', 'Rotina', true]];
   return (
     <>
       <div className="cab"><div><h1>Guia da app</h1><div className="muted">A partir de 21 de dezembro de 2026, horas, despesas, orçamentos e produção registam-se só aqui. Os Excel ficam só para consulta.</div></div></div>
@@ -17,8 +17,12 @@ export default async function Guia() {
         <p>No telemóvel, guardar a página no ecrã principal (Partilhar → Adicionar ao ecrã principal) para abrir como uma app. O menu do topo tem dois grupos: o dia a dia (Horas, Despesas, Projetos, Produção, Orçamentos) e as <b>Finanças</b> (Faturação, Fixas, Exercício); a Configuração está ao lado do Guia. Muda conforme quem entra e, no telemóvel, desliza para o lado.</p>
         <table className="small"><tbody>
           <tr><td><b>Sócios</b></td><td>Tudo: horas de todos, projetos, produção, orçamentos, faturação, despesas, fixas, exercício, ativos e configuração.</td></tr>
-          <tr><td><b>Colaboradora</b></td><td>As suas horas e o saldo do banco, lançar despesas, ver as despesas dos projetos e toda a produção.</td></tr>
+          <tr><td><b>Colaboradora</b></td><td>As suas horas e o saldo do banco, lançar despesas, ver as despesas dos projetos e toda a produção, incluindo as horas por fase e o dinheiro previsto para os gastos de produção. Não vê valores de venda, faturação, resultados nem IRC.</td></tr>
         </tbody></table>
+      </S>
+
+      <S id="espaco" t="O meu espaço">
+        <p>Carregar no próprio nome, no topo. É a página de cada pessoa e só ela a vê (nem os sócios veem a dos outros): <b>tarefas</b> com ou sem prazo, <b>notas</b> que se guardam sozinhas e <b>links</b> que se usam sempre. Mostra também as tarefas da produção atribuídas, as próximas datas em que se está e os projetos que se gere. Para quem não é sócio, é a página de entrada.</p>
       </S>
 
       <S id="horas" t="Horas">
@@ -32,7 +36,7 @@ export default async function Guia() {
       <S id="despesas" t="Despesas">
         <ol><li><b>Despesas → + Lançar despesa</b>, no próprio dia: data, fornecedor, descrição, valor com IVA e regime de IVA.</li><li>Categoria (há <b>+ Nova categoria…</b>) e projeto, ou despesas gerais.</li>
           <li><b>Como foi pago:</b> pela Casota, por pagar, adiantamento (com o IBAN se for alguém de fora) ou pago por um sócio.</li><li>Carregar em <b>Lançar despesa</b>.</li></ol>
-        <p>Depois, enviar o documento para o <b>BizDocs</b> e marcar o scan. O número ao lado de Despesas no menu é quantos faltam. Equipamento que dura vários anos: assinalar <b>pode ser investimento</b>.</p>
+        <p>Os adiantamentos por reembolsar e as despesas por pagar aparecem num aviso no topo das Despesas, com <b>Ver quais</b>; depois de pagar, <b>Marcar reembolsado</b> ou <b>Marcar pago</b> na linha. Depois, enviar o documento para o <b>BizDocs</b> e marcar o scan. O número ao lado de Despesas no menu é quantos faltam. Equipamento que dura vários anos: assinalar <b>pode ser investimento</b>.</p>
         <p><b>Procurar</b> encontra pelo fornecedor, descrição, categoria ou número, sem ligar a acentos. <b>Exportar Excel</b> descarrega a lista com os filtros escolhidos.</p>
       </S>
 
@@ -45,7 +49,9 @@ export default async function Guia() {
           <tr><td><b>Shotlist</b></td><td>Planos por cena com tipo de plano, ângulo, movimento, áudio, descrição e imagem de referência; visto quando filmado.</td></tr>
           <tr><td><b>Casting</b></td><td>Um papel por personagem, com perfil, fotos e vídeo de referência; em cada papel, as pessoas propostas com fotos, self-tape, disponibilidade, cachet e estado.</td></tr>
           <tr><td><b>Documentos</b></td><td>Pasta do Drive, notas de produção e links para guiões, contratos e autorizações.</td></tr>
+          <tr><td><b>Horas e orçamento</b></td><td>Horas previstas e gastas por fase e por pessoa; gastos de produção previstos no orçamento (compras, alugueres, subcontratações, direitos de terceiros) comparados com as despesas lançadas e quanto ainda há disponível. Sem o valor do projeto.</td></tr>
         </tbody></table>
+        <p><b>Gestor de projeto:</b> cada projeto tem um gestor, escolhido pelos sócios no topo da ficha. Quando todas as despesas estiverem lançadas e todas as horas registadas, o gestor (ou um sócio) carrega em <b>Fechar projeto</b>: fica com o carimbo «✓ Fechado», sai da lista das horas e dos projetos em curso e não passa para o ano seguinte. Continua tudo visível e pode reabrir-se.</p>
         <p>Cada secção tem <b>Ver e descarregar PDF</b> no formato da Casota.</p>
       </S>
 
@@ -64,7 +70,7 @@ export default async function Guia() {
             <tr><td><b>Projetos</b></td><td>A ficha de cada projeto: <b>Números</b> (adjudicado comparado com horas, despesas, faturado e recebido) e a produção (calendário, equipa e locais, call sheets, shotlist, casting, documentos).</td></tr>
             <tr><td><b>Faturação</b></td><td>Importar o SAF-T do TOConline todas as semanas e atribuir as faturas novas a projetos.</td></tr>
             <tr><td><b>Fixas</b></td><td>Despesas fixas e pessoal mês a mês: mudar valores a partir de uma data, valores reais.</td></tr>
-            <tr><td><b>Exercício</b></td><td>Resultado, IRC, derrama, previsão do fim do ano, despesas por categoria, outros proveitos; <b>Ativos e contabilidade</b>. Os ajustamentos fiscais e as tributações autónomas que a contabilidade indicar entram na Configuração e somam-se ao IRC.</td></tr>
+            <tr><td><b>Exercício</b></td><td>Resultado, IRC, derrama, previsão do fim do ano (o que já está lançado + o que falta faturar nos projetos adjudicados − os gastos de produção ainda previstos), o que passa para o ano seguinte, despesas por categoria, outros proveitos; <b>Ativos e contabilidade</b>. Os ajustamentos fiscais e as tributações autónomas que a contabilidade indicar entram na Configuração e somam-se ao IRC.</td></tr>
             <tr><td><b>Configuração</b></td><td>Horas por semana e semanas reduzidas, banco, valores por hora, custo/hora, IVA, IRC, categorias, projetos (nome, estado, cor) e pessoas (com o último acesso de cada uma).</td></tr>
           </tbody></table>
           <p className="small muted">Os números da app servem para gerir: não têm de bater ao euro com a contabilidade.</p>
@@ -77,7 +83,9 @@ export default async function Guia() {
           <tr><td><b>Segunda-feira</b></td><td>Quem supervisiona as horas vê na página inicial quem ficou abaixo das 35 h.</td></tr>
           <tr><td><b>Todas as semanas</b></td><td>Importar o SAF-T e atribuir as faturas novas.</td></tr>
           <tr><td><b>Início do mês</b></td><td>Fecho do mês das horas (quando acabar a última semana do mês) e envio do resumo para pagamento.</td></tr>
-          <tr><td><b>Quando chega</b></td><td>Lançar apoios em Outros proveitos; carregar documentos da contabilista em Ativos e contabilidade.</td></tr>
+          <tr><td><b>Quando chega</b></td><td>Lançar apoios em Outros proveitos; carregar documentos da contabilista em Ativos e contabilidade; depois da reunião com a contabilidade, pôr os ajustamentos e as tributações autónomas do ano na Configuração, com uma nota.</td></tr>
+          <tr><td><b>Fim de um projeto</b></td><td>O gestor confirma que as despesas e as horas estão todas lançadas e fecha o projeto.</td></tr>
+          <tr><td><b>Mudar de ano</b></td><td>Cada página financeira tem os anos no topo (Faturação, Despesas, Projetos, Exercício, Fixas, Configuração) e abre sempre no ano em curso. Os projetos em aberto aparecem nos dois anos; os fechados ficam no seu.</td></tr>
         </tbody></table>
         <p><b>Dúvidas ou erros:</b> tirar uma captura de ecrã e enviar ao Miguel, com a página e o que se esperava ver.</p>
       </S>

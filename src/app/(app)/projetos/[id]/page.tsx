@@ -7,6 +7,9 @@ import { orcados, numeros, resultado, ESTADO_PROJ } from '@/lib/projetos';
 import { redirect } from 'next/navigation';
 import { SeccoesProducao, SECS_PRODUCAO } from '../../producao/[id]/Seccoes';
 import { CorProjeto } from './CorProjeto';
+import { Gestor, FecharProjeto } from './Gestao';
+import { OferecerHoras } from './Oferecer';
+import { hojeLisboa } from '@/lib/datas';
 
 const FASES = ['Pré-produção', 'Produção', 'Pós-produção'];
 const hn = (x: number) => new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 2 }).format(x);
@@ -28,12 +31,13 @@ export default async function FichaProjeto({ params, searchParams }: { params: P
   }
   const base = `/projetos/${encodeURIComponent(id)}`;
   if (sec !== 'numeros') {
-    const { data: p } = await sb.from('projeto').select('id, nome, estado, cor, drive_url, cliente(nome)').eq('id', id).maybeSingle();
+    const [{ data: p }, { data: equipa }] = await Promise.all([
+      sb.from('projeto').select(CAMPOS_CAB).eq('id', id).maybeSingle(), pessoasAtivas(sb)]);
     if (!p) return <div className="card"><h1>Projeto não encontrado</h1><p className="muted">{id}</p><Link href="/projetos">Voltar aos projetos</Link></div>;
-    return <>{cabecalho(p, null, base, sec)}<SeccoesProducao sb={sb} id={id} sec={sec} base={base} /></>;
+    return <>{cabecalho(p as unknown as Cab, null, base, sec, [], equipa ?? [], [])}<SeccoesProducao sb={sb} id={id} sec={sec} base={base} /></>;
   }
-  const [{ data: p }, orc, nums, { data: hp }, { data: ofertas }, { data: desp }, { data: fats }, { data: outros }, { data: orcs }, { data: permutas }] = await Promise.all([
-    sb.from('projeto').select('id, nome, estado, exercicio_origem, tipo, cor, drive_url, cliente(nome)').eq('id', id).maybeSingle(),
+  const [{ data: p }, { data: equipa }, orc, nums, { data: hp }, { data: ofertas }, { data: desp }, { data: fats }, { data: outros }, { data: orcs }, { data: permutas }] = await Promise.all([
+    sb.from('projeto').select(`${CAMPOS_CAB}, exercicio_origem, tipo`).eq('id', id).maybeSingle(), pessoasAtivas(sb),
     orcados(sb, id), numeros(sb, id),
     sb.rpc('horas_projeto', { p_projeto: id }),
     sb.from('horas_oferecidas').select('id, horas, motivo, data, pessoa(nome)').eq('projeto_id', id),
@@ -69,11 +73,14 @@ export default async function FichaProjeto({ params, searchParams }: { params: P
 
   return (
     <>
-      {cabecalho(p, n?.primeira ? `horas de ${curta(n.primeira)} a ${curta(n.ultima!)}` : null, base, sec, [
+      {cabecalho(p as unknown as Cab, n?.primeira ? `horas de ${curta(n.primeira)} a ${curta(n.ultima!)}` : null, base, sec, [
         <Link key="h" className="chip" href={`/horas/analise?ver=projetos&projeto=${encodeURIComponent(id)}&ano=${(n?.primeira ?? String(p.exercicio_origem)).slice(0, 4)}`}>Horas</Link>,
         <Link key="d" className="chip" href={`/despesas?projeto=${encodeURIComponent(id)}&ano=${p.exercicio_origem}`}>Despesas</Link>,
         versoes[0] ? <Link key="o" className="chip" href={`/orcamentos/${encodeURIComponent(versoes[0].orcamento)}`}>Orçamento</Link> : null,
-      ])}
+      ], equipa ?? [], [
+        r.porFaturar > 0.01 ? `Falta faturar ${eur(r.porFaturar)}.` : '',
+        (n?.faturado ?? 0) - (n?.recebido ?? 0) > 0.01 ? `Falta receber ${eur((n?.faturado ?? 0) - (n?.recebido ?? 0))} (o fecho não muda isto: continua em «por receber»).` : '',
+      ].filter(Boolean))}
       <div className="stats">
         <div className="card stat"><span className="muted small">Adjudicado</span><b className="n">{o?.venda != null ? eur(o.venda) : '—'}</b>
           <span className="small muted">{o?.fonte === 'app' ? `${o.versoes.map((v) => v.id).join(', ')}` : o?.fonte === 'excel' ? 'previsto no Excel de 2026' : 'sem orçamento adjudicado'}</span></div>
@@ -90,7 +97,7 @@ export default async function FichaProjeto({ params, searchParams }: { params: P
             <tbody>
               <tr><td>Receita</td><td className="r n">{o?.venda != null ? eur(o.venda) : '—'}</td><td className="r n">{eur(n?.faturado ?? 0)}<div className="small muted">faturado</div></td><td className="r n">{dif(n?.faturado ?? 0, o?.venda ?? null, true)}</td></tr>
               {(n?.em_especie ?? 0) > 0 && <tr><td>Receita vinda de outro projeto<div className="small muted">despesa não paga que ficou para este projeto: {(permutas ?? []).map((x) => `${x.descricao} (${((Array.isArray(x.origem) ? x.origem[0] : x.origem) as { nome: string } | null)?.nome ?? ''})`).join('; ')}</div></td><td /><td className="r n">{eur(n!.em_especie)}</td><td /></tr>}
-              <tr><td>Horas</td><td className="r n">{horasPrev !== null ? h(horasPrev) : '—'}</td><td className="r n">{h(n?.horas ?? 0)}</td>
+              <tr><td>Horas{(n?.horas_oferecidas ?? 0) > 0 && <div className="small muted">das quais {h(n!.horas_oferecidas)} oferecidas</div>}</td><td className="r n">{horasPrev !== null ? h(horasPrev) : '—'}</td><td className="r n">{h(n?.horas ?? 0)}</td>
                 <td className="r n">{horasPrev !== null ? <span className={(n?.horas ?? 0) > horasPrev ? 'alerta' : 'ok'}>{(n?.horas ?? 0) > horasPrev ? '+' : '−'}{h(Math.abs((n?.horas ?? 0) - horasPrev))}</span> : '—'}</td></tr>
               {FASES.map((f, i) => (
                 <tr key={f} className="small"><td style={{ paddingLeft: 18 }} className="muted">{f}</td><td className="r n muted">{o?.horasPorFase[i] != null ? h(o.horasPorFase[i]!) : '—'}</td><td className="r n muted">{h(porFase[i])}</td>
@@ -115,6 +122,7 @@ export default async function FichaProjeto({ params, searchParams }: { params: P
               {!listaPessoas.length && <tr><td colSpan={6} className="muted">Ainda não há horas registadas.</td></tr>}
             </tbody>
           </table>
+          <div style={{ marginTop: 10 }}><OferecerHoras projetoId={id} pessoas={(equipa ?? []) as { id: string; nome: string }[]} hoje={hojeLisboa()} /></div>
           {(ofertas ?? []).length > 0 && (
             <div style={{ marginTop: 12 }} className="small">
               <b>Horas oferecidas ao projeto:</b> {h(n?.horas_oferecidas ?? 0)} (descontam no banco de horas de quem ofereceu; continuam a contar como custo do projeto)
@@ -157,9 +165,12 @@ export default async function FichaProjeto({ params, searchParams }: { params: P
   );
 }
 
-type Cab = { id: string; nome: string; estado: string; cor?: string | null; drive_url?: string | null; cliente?: unknown };
-/** Cabeçalho da ficha: nome, estado, cor e separadores (Números + produção). */
-function cabecalho(p: Cab, info: string | null, base: string, sec: string, extra: React.ReactNode[] = []) {
+const CAMPOS_CAB = 'id, nome, estado, cor, drive_url, gestor_id, fechado_em, fechado_nota, cliente(nome), fechou:pessoa!projeto_fechado_por_fkey(nome)';
+const pessoasAtivas = (sb: Awaited<ReturnType<typeof sessao>>['sb']) => sb.from('pessoa').select('id, nome').eq('ativo', true).in('perfil', ['socio', 'colaboradora', 'producao']).order('nome');
+type Cab = { id: string; nome: string; estado: string; cor?: string | null; drive_url?: string | null; cliente?: unknown; gestor_id?: string | null; fechado_em?: string | null; fechado_nota?: string | null; fechou?: unknown };
+/** Cabeçalho da ficha: nome, estado, cor, gestor, fecho e separadores (Números + produção). */
+function cabecalho(p: Cab, info: string | null, base: string, sec: string, extra: React.ReactNode[] = [], equipa: { id: string; nome: string }[] = [], avisosFecho: string[] = []) {
+  const fechou = ((Array.isArray(p.fechou) ? p.fechou[0] : p.fechou) as { nome: string } | null)?.nome ?? null;
   const est = ESTADO_PROJ[p.estado] ?? { nome: p.estado, cls: '' };
   const cliente = (Array.isArray(p.cliente) ? p.cliente[0] : p.cliente) as { nome: string } | null;
   return (
@@ -174,6 +185,10 @@ function cabecalho(p: Cab, info: string | null, base: string, sec: string, extra
           {extra}
           {p.drive_url && <a className="chip" href={p.drive_url} target="_blank" rel="noreferrer">Pasta no Drive</a>}
         </div>
+      </div>
+      <div className="gestao-proj">
+        <Gestor id={p.id} gestor={p.gestor_id ?? null} pessoas={equipa} editavel />
+        <FecharProjeto id={p.id} fechado={p.fechado_em ?? null} quem={fechou} nota={p.fechado_nota ?? null} pode avisos={avisosFecho} />
       </div>
       <div className="chips separadores">
         <Link className={`chip ${sec === 'numeros' ? 'on' : ''}`} href={base}>Números</Link>

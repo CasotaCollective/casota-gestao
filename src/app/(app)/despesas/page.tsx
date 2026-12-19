@@ -6,7 +6,7 @@ import { eur, num } from '@/lib/formato';
 import { todos } from '@/lib/todos';
 import { ScanToggle, MarcarPago, CopiarIban, DecidirInvestimento } from './Acoes';
 
-type SP = Promise<{ ano?: string; projeto?: string; mes?: string; tipo?: string; scan?: string; ok?: string; q?: string; categoria?: string; sub?: string }>;
+type SP = Promise<{ ano?: string; projeto?: string; mes?: string; tipo?: string; scan?: string; ok?: string; q?: string; categoria?: string; sub?: string; pendente?: string }>;
 const um = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
 const TIPOS: Record<string, string> = { pago_pela_casota: 'Pago pela Casota', por_pagar: 'Por pagar', adiantamento: 'Adiantamento', suportado_por_socio: 'Pagamento de sócio' };
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -21,7 +21,10 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
   const busca = palavras(sp.q ?? '');
   const filtrar = () => { let q = sb.from('despesa')
     .select('id, data, descricao, fornecedor_texto, total, custo_liquido, categoria, subcategoria, compensa_projeto_id, tipo, tratamento, anos_amortizacao, projeto_id, scan_bizdocs, possivel_investimento, por_rever, reembolsado_em, pago_em, criado_por, projeto:projeto!despesa_projeto_id_fkey(nome), pago:pessoa!despesa_pago_por_pessoa_fkey(nome), externo:pessoa_externa(nome, iban)')
-    .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).order('data', { ascending: false }).order('id', { ascending: false });
+    .order('data', { ascending: false }).order('id', { ascending: false });
+  // pendentes (adiantamentos por reembolsar, despesas por pagar): de todos os anos
+  if (sp.pendente === '1') q = q.or('and(tipo.eq.adiantamento,reembolsado_em.is.null),and(tipo.eq.por_pagar,pago_em.is.null)');
+  else q = q.gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`);
   if (sp.projeto === 'geral') q = q.is('projeto_id', null).neq('tipo', 'suportado_por_socio');
   else if (sp.projeto) q = q.eq('projeto_id', sp.projeto);
   if (sp.tipo && TIPOS[sp.tipo]) q = q.eq('tipo', sp.tipo);
@@ -34,20 +37,23 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
   return q; };
 
   const falha: { message?: string } = {};
-  const [despesas, { count: pendentes }, { data: projetos }, { data: atalho }, { data: nomeSocios }, { count: porDecidir }] = await Promise.all([
+  const [despesas, { count: pendentes }, { data: projetos }, { data: atalho }, { data: nomeSocios }, { count: porDecidir }, { data: porPagarDb }] = await Promise.all([
     todos((de, ate) => filtrar().range(de, ate)).catch((e: Error) => { falha.message = e.message; return []; }),
     sb.from('despesa').select('id', { count: 'exact', head: true }).eq('scan_bizdocs', false),
     sb.from('projeto').select('id, nome').order('nome'),
     sb.from('parametro').select('valor').eq('chave', 'bizdocs_url').order('exercicio', { ascending: false }).limit(1).maybeSingle(),
     sb.from('pagamentos_socios_nome').select('nome').eq('exercicio', ano).maybeSingle(),
     sb.from('despesa').select('id', { count: 'exact', head: true }).eq('possivel_investimento', true),
+    sb.from('despesa').select('id, tipo, total').or('and(tipo.eq.adiantamento,reembolsado_em.is.null),and(tipo.eq.por_pagar,pago_em.is.null)'),
   ]);
+  const adiantPend = (porPagarDb ?? []).filter((d) => d.tipo === 'adiantamento'), porPagarPend = (porPagarDb ?? []).filter((d) => d.tipo === 'por_pagar');
+  const somaT = (l: { total: unknown }[]) => l.reduce((a, d) => a + num(d.total), 0);
   const lista = despesas ?? [];
   const total = lista.reduce((a, d) => a + num(d.total), 0);
   const liquido = lista.reduce((a, d) => a + num(d.custo_liquido), 0);
   const bizdocs = typeof atalho?.valor === 'string' ? atalho.valor : null;
   const filtro = (o: Record<string, string | undefined>) => {
-    const p = new URLSearchParams(Object.entries({ ano: sp.ano, projeto: sp.projeto, mes: sp.mes, tipo: sp.tipo, scan: sp.scan, q: sp.q, ...o }).filter(([, v]) => v) as [string, string][]);
+    const p = new URLSearchParams(Object.entries({ ano: sp.ano, projeto: sp.projeto, mes: sp.mes, tipo: sp.tipo, scan: sp.scan, q: sp.q, pendente: sp.pendente, ...o }).filter(([, v]) => v) as [string, string][]);
     return `/despesas?${p}`;
   };
   const nomeProjeto = sp.projeto === 'geral' ? 'Despesas gerais' : (projetos ?? []).find((p) => p.id === sp.projeto)?.nome;
@@ -69,6 +75,15 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
           <Link className="btn sm" href={filtro({ scan: 'investimento', ano: undefined, projeto: undefined, mes: undefined, tipo: undefined })}>Ver</Link>
         </div>
       )}
+      {(adiantPend.length > 0 || porPagarPend.length > 0) && sp.pendente !== '1' && (
+        <div className="aviso warn">
+          <span>{adiantPend.length > 0 && <><b>{adiantPend.length} {adiantPend.length === 1 ? 'adiantamento por reembolsar' : 'adiantamentos por reembolsar'}</b> ({eur(somaT(adiantPend))} com IVA){porPagarPend.length ? ' · ' : ''}</>}
+            {porPagarPend.length > 0 && <><b>{porPagarPend.length} {porPagarPend.length === 1 ? 'despesa por pagar' : 'despesas por pagar'}</b> ({eur(somaT(porPagarPend))} com IVA)</>}.
+            {socio ? ' Depois de pagar, carregar em «Marcar reembolsado» ou «Marcar pago» na linha.' : ''}</span>
+          <Link className="btn sm" href={filtro({ pendente: '1', ano: undefined, projeto: undefined, mes: undefined, tipo: undefined, scan: undefined, q: undefined })}>Ver quais</Link>
+        </div>
+      )}
+      {sp.pendente === '1' && <div className="aviso"><span>A mostrar só os <b>adiantamentos por reembolsar e as despesas por pagar</b>, de todos os anos.</span><Link className="btn sm" href={filtro({ pendente: undefined })}>Ver todas</Link></div>}
       {sp.ok && <div className="aviso good">Despesa {sp.ok} lançada.</div>}
       <div className="cab">
         <div><h1>Despesas {ano}</h1><div className="muted">{busca.length ? `Resultados para «${(sp.q ?? '').trim()}» · ` : ''}{sp.categoria ? <>{sp.categoria}{sp.sub ? ` · ${sp.sub}` : ''} (<Link href={filtro({ categoria: undefined, sub: undefined })}>tirar</Link>) · </> : ''}{nomeProjeto ?? (socio ? 'Todas as despesas' : 'Despesas de projetos')}</div></div>

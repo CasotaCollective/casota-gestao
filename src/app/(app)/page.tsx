@@ -15,7 +15,7 @@ type Alerta = { texto: React.ReactNode; href: string; acao: string; nivel: 'warn
 
 export default async function Inicio() {
   const { sb, pessoa } = await sessao();
-  if (!pessoa || !eSocio(pessoa)) redirect('/horas');
+  if (!pessoa || !eSocio(pessoa)) redirect('/espaco');
   const hoje = hojeLisboa();
   const ano = Number(hoje.slice(0, 4)), mes = Number(hoje.slice(5, 7));
   const segAtual = segundaDe(hoje), segPassada = somarDias(segAtual, -7);
@@ -23,7 +23,7 @@ export default async function Inicio() {
   const ha60 = somarDias(hoje, -60);
 
   const [ex, regras, { data: pessoas }, { data: movs }, { data: ofertas }, { count: semScan }, { count: porDecidir }, { data: pendPag },
-    { data: faturas }, { data: recs }, { data: fechos }, { data: fixasSS }, { data: projs }, orc, nums] = await Promise.all([
+    { data: faturas }, { data: recs }, { data: fechos }, { data: fixasSS }, { data: projs }, orc, nums, { data: minhas }] = await Promise.all([
     carregarExercicio(sb, ano, mes),
     regrasHoras(sb, ano),
     sb.from('pessoa').select('id, nome, perfil').eq('ativo', true).in('perfil', ['socio', 'colaboradora']).order('nome'),
@@ -36,8 +36,9 @@ export default async function Inicio() {
     sb.from('recebimento').select('fatura_id, base').eq('anulado', false),
     sb.from('fecho_mensal').select('pessoa_id').eq('mes', `${mesAnterior}-01`),
     sb.from('despesa_fixa').select('id, descricao, pessoas, taxa_ss_fim, fim').not('taxa_ss_fim', 'is', null),
-    sb.from('projeto').select('id, nome, estado').in('estado', ['adjudicado', 'em_producao']),
+    sb.from('projeto').select('id, nome, estado, cor, gestor:pessoa!projeto_gestor_id_fkey(nome)').in('estado', ['adjudicado', 'em_producao']),
     orcados(sb), numeros(sb),
+    sb.from('pessoal_tarefa').select('id, texto, prazo').eq('pessoa_id', pessoa.id).eq('feita', false).order('prazo', { nullsFirst: false }).order('criado_em').limit(5),
   ]);
 
   // horas de cada pessoa: banco do ano e semana passada
@@ -112,6 +113,11 @@ export default async function Inicio() {
               <div key={i} className={`aviso ${a.nivel === 'warn' ? 'warn' : ''} small`} style={{ margin: 0 }}><span>{a.texto}</span><Link className="btn sm" href={a.href}>{a.acao}</Link></div>
             ))}
           </div>
+          <div style={{ borderTop: '1px solid var(--line)', marginTop: 14, paddingTop: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}><b className="small">As minhas tarefas</b><Link className="small" href="/espaco">O meu espaço →</Link></div>
+            {(minhas ?? []).length ? <ul className="todos" style={{ marginTop: 4 }}>{(minhas ?? []).map((t) => <li key={t.id} className="todo small"><span className="todo-t">{t.texto}</span>{t.prazo && <span className={`tag ${t.prazo < hoje ? 'warn' : ''}`}>{curta(t.prazo)}</span>}</li>)}</ul>
+              : <p className="muted small" style={{ margin: '4px 0 0' }}>Sem tarefas pessoais por fazer.</p>}
+          </div>
         </section>
 
         <section className="card tabela">
@@ -140,7 +146,7 @@ export default async function Inicio() {
           <tbody>
             {verProjetos.map((p) => (
               <tr key={p.id}>
-                <td><Link href={`/projetos/${encodeURIComponent(p.id)}`}><b>{p.nome}</b></Link>{p.ultima && <div className="muted">últimas horas a {curta(p.ultima)}</div>}</td>
+                <td>{p.cor && <span className="ponto" style={{ background: p.cor }} />}<Link href={`/projetos/${encodeURIComponent(p.id)}`}><b>{p.nome}</b></Link><div className="muted">{[((Array.isArray(p.gestor) ? p.gestor[0] : p.gestor) as { nome: string } | null)?.nome ? `gestor: ${((Array.isArray(p.gestor) ? p.gestor[0] : p.gestor) as { nome: string }).nome.split(' ')[0]}` : null, p.ultima ? `últimas horas a ${curta(p.ultima)}` : null].filter(Boolean).join(' · ')}</div></td>
                 <td className="r n">{p.venda != null ? eur(p.venda) : <span className="muted">—</span>}</td>
                 <td className={`r n ${p.porFaturar > 0.01 ? 'alerta' : 'muted'}`}>{p.porFaturar > 0.01 ? eur(p.porFaturar) : '—'}</td>
                 <td style={{ minWidth: 200 }}>

@@ -2,7 +2,7 @@ import { Fragment } from 'react';
 import Link from 'next/link';
 import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa } from '@/lib/datas';
-import { eur } from '@/lib/formato';
+import { eur, num } from '@/lib/formato';
 import { carregarExercicio, previsaoFimDoAno } from '@/lib/exercicio';
 import { OutrosProveitos } from './OutrosProveitos';
 
@@ -33,6 +33,23 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
     sb.from('projeto').select('id, nome').order('nome'),
     ano >= anoAtual ? previsaoFimDoAno(sb, ano) : Promise.resolve(null),
   ]);
+  // o que passa para o ano seguinte (a partir de novembro do ano em curso, ou para anos passados)
+  const mostraPassagem = ano < anoAtual || (corrente && mesAtual >= 11);
+  const passagem = mostraPassagem ? await (async () => {
+    const [{ data: abertos }, { count: fechados }, { data: porFechar }, { data: fats }, { data: recs }, { data: pend }, seguinte] = await Promise.all([
+      sb.from('projeto').select('id, nome, estado').is('fechado_em', null).in('estado', ['adjudicado', 'em_producao', 'em_orcamento']).lte('exercicio_origem', ano).order('nome'),
+      sb.from('projeto').select('id', { count: 'exact', head: true }).gte('fechado_em', `${ano}-01-01`).lt('fechado_em', `${ano + 1}-01-15`),
+      sb.from('projeto').select('id, nome').is('fechado_em', null).eq('estado', 'concluido').eq('exercicio_origem', ano).order('nome'),
+      sb.from('fatura').select('id, base').eq('anulada', false).gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`),
+      sb.from('recebimento').select('fatura_id, base').eq('anulado', false),
+      sb.from('despesa').select('id, tipo, total').lte('data', `${ano}-12-31`).or('and(tipo.eq.adiantamento,reembolsado_em.is.null),and(tipo.eq.por_pagar,pago_em.is.null)'),
+      carregarExercicio(sb, ano + 1, 12),
+    ]);
+    const rec = new Map<string, number>(); for (const x of recs ?? []) if (x.fatura_id) rec.set(x.fatura_id, (rec.get(x.fatura_id) ?? 0) + num(x.base));
+    const porReceber = (fats ?? []).map((f) => num(f.base) - (rec.get(f.id) ?? 0)).filter((x) => x > 0.01);
+    return { abertos: abertos ?? [], fechados: fechados ?? 0, porFechar: porFechar ?? [], porReceber: { n: porReceber.length, v: porReceber.reduce((a, x) => a + x, 0) },
+      pend: pend ?? [], amort: seguinte.amortizacoes, fixas: seguinte.fixas };
+  })() : null;
   const link = (o: Record<string, string>) => `/exercicio?${new URLSearchParams({ ano: String(ano), ...(sp.periodo ? { periodo: sp.periodo } : {}), ...o })}`;
   const periodoTxt = ateMes < 12 ? `até ao fim de ${MESES[ateMes - 1]}` : 'ano completo';
   const t = r.taxas;
@@ -90,6 +107,7 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
           <p className="small muted" style={{ marginBottom: 0 }}>
             IRC estimado {eur(r.irc.total)}{t.pagamentosPorConta ? <> · pagamentos por conta já feitos {eur(t.pagamentosPorConta)} · saldo estimado a pagar <b>{eur(r.irc.aPagar)}</b></> : null}.
             As taxas, os pagamentos por conta, os ajustamentos fiscais e as tributações autónomas (valores que a contabilidade indicar) mudam-se na <Link href={`/configuracao?ano=${ano}`}>Configuração</Link>.
+            {r.notasIrc && <span style={{ display: 'block', marginTop: 6 }}><b>Notas da contabilidade:</b> {r.notasIrc}</span>}
             {!t.tributacoesAutonomas && <> Ainda sem tributações autónomas: podem aplicar-se a despesas com viaturas, refeições de representação e ajudas de custo{ta > 0 ? <> (este ano: {eur(ta)} em combustível, portagens e aluguer de viaturas)</> : null}; confirmar o valor com a contabilidade.</>}
           </p>
         </section>
@@ -98,17 +116,18 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
           {prev && (
             <section className="card">
               <h2>Previsão para o fim de {ano}</h2>
+              <p className="small muted" style={{ marginTop: 0 }}>Quanto deve dar o ano quando os projetos adjudicados estiverem todos faturados: o que já está lançado, mais o que falta faturar, menos o que esses orçamentos ainda preveem gastar.</p>
               <div className="orc-res">
-                <span>Resultado do ano completo com o que já está registado</span><b className="n">{eur(prev.base.resultado)}</b>
-                <span>+ Falta faturar nos projetos adjudicados</span><b className="n">{eur(prev.porFaturar)}</b>
-                <span>− Despesas ainda previstas nesses orçamentos</span><b className="n">{eur(prev.despesasPorFazer)}</b>
+                <span>Resultado com o que já está lançado (fixas e amortizações do ano todo)</span><b className="n">{eur(prev.base.resultado)}</b>
+                <span>+ Ainda por faturar nos projetos adjudicados e não fechados</span><b className="n">{eur(prev.porFaturar)}</b>
+                <span>− Gastos de produção desses orçamentos ainda por lançar</span><b className="n">{eur(prev.despesasPorFazer)}</b>
                 <span className="sep">Resultado previsto antes de IRC</span><b className={`n sep ${prev.resultado < 0 ? 'erro' : ''}`}>{eur(prev.resultado)}</b>
                 <span>IRC e derrama previstos</span><b className="n">{eur(prev.irc.total)}</b>
                 <span><b>Resultado líquido previsto</b></span><b className={`n ${prev.liquido < 0 ? 'erro' : 'ok'}`}>{eur(prev.liquido)}</b>
               </div>
               <p className="small muted" style={{ marginBottom: 0 }}>Usa as despesas fixas e as amortizações do ano todo. As despesas previstas só existem para os orçamentos feitos na app. {prev.irc.aPagar !== prev.irc.total ? <>Saldo de IRC previsto a pagar, depois dos pagamentos por conta: <b>{eur(prev.irc.aPagar)}</b>.</> : null}</p>
               {prev.projetos.length > 0 && (
-                <details style={{ marginTop: 8 }}><summary className="small" style={{ cursor: 'pointer' }}>Ver os {prev.projetos.length} projetos</summary>
+                <details open={prev.projetos.length <= 8} style={{ marginTop: 8 }}><summary className="small" style={{ cursor: 'pointer' }}>Os {prev.projetos.length} projetos que contam na previsão</summary>
                   <table className="small" style={{ marginTop: 6 }}><tbody>
                     {prev.projetos.map((p) => <tr key={p.id}><td><Link href={`/projetos/${encodeURIComponent(p.id)}`}>{p.nome}</Link></td><td className="r n">{eur(p.porFaturar)}{p.despesasPorFazer > 0.01 && <div className="muted">− {eur(p.despesasPorFazer)}</div>}</td></tr>)}
                   </tbody></table>
@@ -165,6 +184,29 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
           </tbody>
         </table>
       </section>
+
+      {passagem && (
+        <section className="card" style={{ marginTop: 16 }}>
+          <h2>O que passa de {ano} para {ano + 1}</h2>
+          <div className="grid g2" style={{ gap: 16, alignItems: 'start' }}>
+            <div className="orc-res small">
+              <span>Projetos em aberto (continuam em {ano + 1})</span><b className="n">{passagem.abertos.length}</b>
+              <span>Projetos fechados em {ano}</span><b className="n">{passagem.fechados}</b>
+              <span>Faturas de {ano} por receber</span><b className="n">{eur(passagem.porReceber.v)} · {passagem.porReceber.n}</b>
+              <span>Adiantamentos e despesas por pagar</span><b className="n">{passagem.pend.length ? `${passagem.pend.length} · ${eur(passagem.pend.reduce((a, d) => a + num(d.total), 0))}` : '—'}</b>
+              <span>Amortizações já previstas para {ano + 1}</span><b className="n">{eur(passagem.amort)}</b>
+              <span>Despesas fixas e pessoal previstas para {ano + 1}</span><b className="n">{eur(passagem.fixas)}</b>
+            </div>
+            <div className="small">
+              <p style={{ marginTop: 0 }}>O resultado e o IRC de {ano} ficam com o que é de {ano} (faturas, despesas, fixas e amortizações com data de {ano}); o que é pago ou recebido em {ano + 1} não muda {ano}. O banco de horas volta a zero a 1 de janeiro: o fecho de dezembro paga ou deixa gozar as horas acima de 21 h.</p>
+              {passagem.porFechar.length > 0 && <p className="alerta" style={{ marginBottom: 6 }}>{passagem.porFechar.length} {passagem.porFechar.length === 1 ? 'projeto concluído ainda sem' : 'projetos concluídos ainda sem'} o carimbo «Fechado» (o gestor confirma que as despesas e as horas estão todas lançadas):</p>}
+              {passagem.porFechar.length > 0 && <div className="chips">{passagem.porFechar.slice(0, 12).map((p) => <Link key={p.id} className="chip" href={`/projetos/${encodeURIComponent(p.id)}`}>{p.nome}</Link>)}{passagem.porFechar.length > 12 && <span className="muted">+{passagem.porFechar.length - 12}</span>}</div>}
+              {passagem.abertos.length > 0 && <details style={{ marginTop: 8 }}><summary style={{ cursor: 'pointer' }}>Projetos em aberto que passam para {ano + 1}</summary>
+                <div className="chips" style={{ marginTop: 6 }}>{passagem.abertos.map((p) => <Link key={p.id} className="chip" href={`/projetos/${encodeURIComponent(p.id)}`}>{p.nome}</Link>)}</div></details>}
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="card tabela" style={{ marginTop: 16 }}>
         <h2>Outros proveitos {ano}</h2>

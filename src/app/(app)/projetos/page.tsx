@@ -15,13 +15,15 @@ export default async function Projetos({ searchParams }: { searchParams: SP }) {
   const anoAtual = Number(hojeLisboa().slice(0, 4));
   const ano = sp.ano === 'todos' ? null : Number(sp.ano) || anoAtual;
   const [{ data: projs }, orc, nums] = await Promise.all([
-    sb.from('projeto').select('id, nome, estado, exercicio_origem, cliente(nome)').order('nome'),
+    sb.from('projeto').select('id, nome, estado, exercicio_origem, cor, fechado_em, cliente(nome), gestor:pessoa!projeto_gestor_id_fkey(nome)').order('nome'),
     orcados(sb), numeros(sb),
   ]);
   const ps = palavras(sp.q ?? '');
   const linhas = (projs ?? [])
-    .filter((p) => ano === null || p.exercicio_origem === ano || (nums.get(p.id)?.ultima ?? '').startsWith(String(ano)))
-    .filter((p) => sp.estado !== 'curso' || p.estado === 'adjudicado' || p.estado === 'em_producao')
+    // um projeto aparece no ano em que nasceu, nos anos em que tem horas e, enquanto não estiver fechado nem concluído, nos anos seguintes (transita)
+    .filter((p) => ano === null || p.exercicio_origem === ano || (nums.get(p.id)?.ultima ?? '').startsWith(String(ano))
+      || (p.exercicio_origem < ano && !p.fechado_em && ['adjudicado', 'em_producao', 'em_orcamento'].includes(p.estado)))
+    .filter((p) => sp.estado !== 'curso' || ((p.estado === 'adjudicado' || p.estado === 'em_producao') && !p.fechado_em))
     .filter((p) => ps.every((w) => normalizar(`${p.nome} ${p.id}`).includes(w)))
     .map((p) => { const o = orc.get(p.id), n = nums.get(p.id); return { p, o, n, r: resultado(o, n) }; })
     .filter((x) => x.o || (x.n && (x.n.horas || x.n.despesas || x.n.faturado)) || ps.length);
@@ -65,8 +67,8 @@ export default async function Projetos({ searchParams }: { searchParams: SP }) {
               const prev = o?.horas ?? null; const excedido = prev && n ? n.horas > prev : false;
               return (
                 <tr key={p.id}>
-                  <td><Link href={`/projetos/${encodeURIComponent(p.id)}`}><b>{p.nome}</b></Link> <span className={`tag ${est.cls}`}>{est.nome}</span>
-                    <div className="muted">{p.id}{o?.fonte === 'excel' ? ' · previsto do Excel' : ''}</div></td>
+                  <td>{p.cor && <span className="ponto" style={{ background: p.cor }} />}<Link href={`/projetos/${encodeURIComponent(p.id)}`}><b>{p.nome}</b></Link> {p.fechado_em ? <span className="carimbo pequeno">✓ Fechado</span> : <span className={`tag ${est.cls}`}>{est.nome}</span>}
+                    <div className="muted">{[p.id, ((Array.isArray(p.gestor) ? p.gestor[0] : p.gestor) as { nome: string } | null)?.nome ? `gestor: ${((Array.isArray(p.gestor) ? p.gestor[0] : p.gestor) as { nome: string }).nome}` : null, o?.fonte === 'excel' ? 'previsto do Excel' : null, p.exercicio_origem !== ano && ano !== null ? `vem de ${p.exercicio_origem}` : null].filter(Boolean).join(' · ')}</div></td>
                   <td className="r n">{o?.venda != null ? eur(o.venda) : <span className="muted">—</span>}</td>
                   <td className="r n">{eur(n?.faturado ?? 0)}{r.porFaturar > 0.01 && <div className="alerta">falta {eur(r.porFaturar)}</div>}</td>
                   <td className="r n">{h(n?.horas ?? 0)}{prev ? <div className={excedido ? 'alerta' : 'muted'}>de {h(prev)}</div> : null}</td>

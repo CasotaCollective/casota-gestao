@@ -22,7 +22,7 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
     parametros(sb, 0),
     sb.from('projeto').select('id, nome, estado, exercicio_origem, cor').order('exercicio_origem', { ascending: false }).order('nome'),
     sb.from('atividade_interna').select('id, nome, ausencia').order('nome'),
-    sb.from('parametro').select('chave, valor').eq('exercicio', ano).in('chave', ['pagamentos_por_conta', 'irc_ajustamentos', 'irc_tributacoes_autonomas']),
+    sb.from('parametro').select('chave, valor').eq('exercicio', ano).in('chave', ['pagamentos_por_conta', 'irc_ajustamentos', 'irc_tributacoes_autonomas', 'irc_notas']),
   ]);
   const doAno = (k: string) => ((ppc ?? []) as { chave: string; valor: unknown }[]).find((x) => x.chave === k)?.valor ?? '';
   const [{ data: acessos }, { data: reduzidas }] = await Promise.all([
@@ -71,7 +71,8 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
             campos={[{ chave: 'irc_pme', rotulo: 'Taxa PME (%)', pct: true }, { chave: 'irc_limite_pme', rotulo: 'Até (€ de matéria coletável)' }, { chave: 'irc_geral', rotulo: 'Taxa geral no excedente (%)', pct: true },
               { chave: 'derrama', rotulo: 'Derrama municipal (%)', pct: true }, { chave: 'pagamentos_por_conta', rotulo: `Pagamentos por conta feitos em ${ano} (€)` },
               { chave: 'irc_ajustamentos', rotulo: 'Ajustamentos fiscais da contabilidade (€, + ou −)' }, { chave: 'irc_tributacoes_autonomas', rotulo: 'Tributações autónomas da contabilidade (€)' }]} />
-          <p className="small muted" style={{ marginBottom: 0 }}>Usados no <Link href={`/exercicio?ano=${ano}`}>resumo do exercício</Link>. Em 2027 a taxa geral é 18% e a das PME continua 15% até 50 000 €.</p>
+          <div style={{ marginTop: 12 }}><TextoParametro ano={ano} chave="irc_notas" inicial={typeof doAno('irc_notas') === 'string' ? (doAno('irc_notas') as string) : ''} rotulo={`Notas da contabilidade sobre ${ano} (de onde vêm os ajustamentos e as tributações autónomas, data da reunião)`} placeholder="ex.: reunião de 23/12 com a contabilista: tributações autónomas das viaturas…" /></div>
+          <p className="small muted" style={{ marginBottom: 0 }}>Usados no <Link href={`/exercicio?ano=${ano}`}>resumo do exercício</Link>. Os ajustamentos somam-se à base do IRC (+ gastos que não contam, − benefícios); as tributações autónomas somam-se ao imposto. Em 2027 a taxa geral é 18% e a das PME continua 15% até 50 000 €.</p>
         </section>
         <section className="card">
           <h2>Pagamentos de sócios</h2>

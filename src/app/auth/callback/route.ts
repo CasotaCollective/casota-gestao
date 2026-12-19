@@ -11,5 +11,5 @@ export async function GET(req: NextRequest) {
   let ok = false;
   if (code) ok = !(await sb.auth.exchangeCodeForSession(code)).error;
   else if (tokenHash && type) ok = !(await sb.auth.verifyOtp({ token_hash: tokenHash, type })).error;
-  return NextResponse.redirect(new URL(ok ? '/horas' : '/entrar?erro=link', url.origin));
+  return NextResponse.redirect(new URL(ok ? '/' : '/entrar?erro=link', url.origin));
 }

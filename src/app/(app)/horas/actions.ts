@@ -85,7 +85,7 @@ export async function oferecerHoras(f: { pessoaId: string; projetoId: string; ho
     if (!valida(f.data)) return { erro: 'Data inválida.' };
     const { error } = await sb.from('horas_oferecidas').insert({ pessoa_id: f.pessoaId, projeto_id: f.projetoId, horas, motivo: f.motivo.trim() || null, data: f.data });
     if (error) return { erro: limpaErro(error.message) };
-    revalidatePath('/horas');
+    revalidatePath('/horas'); revalidatePath('/projetos', 'layout');
     return {};
   } catch (e) { return { erro: (e as Error).message }; }
 }

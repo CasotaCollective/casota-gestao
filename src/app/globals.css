@@ -128,3 +128,22 @@ input[type=checkbox],input[type=radio]{width:auto;flex:none}
 
 .btn.icone{display:inline-flex;align-items:center;justify-content:center;padding:5px 7px}
 .topo .marca span{white-space:nowrap}
+
+/* o meu espaço */
+.todo-novo{display:flex;gap:8px;align-items:center}.todo-novo input{flex:1;min-width:0}
+.todos{list-style:none;margin:10px 0 0;padding:0}
+.todo{display:flex;gap:10px;align-items:flex-start;padding:7px 4px;border-top:1px solid var(--line)}.todo:first-child{border-top:0}
+.todo input[type=checkbox]{margin-top:3px}.todo-t{flex:1;min-width:0;white-space:pre-wrap}.todo.feita .todo-t{text-decoration:line-through;color:var(--mute)}
+.todo-acoes{display:flex;gap:10px;opacity:0;transition:opacity .15s}.todo:hover .todo-acoes,.todo:focus-within .todo-acoes{opacity:1}
+@media (hover:none){.todo-acoes{opacity:1}}
+.notas-pessoais{width:100%;font:inherit;line-height:1.5;resize:vertical}
+.links-pessoais{list-style:none;margin:0 0 10px;padding:0}.links-pessoais li{display:flex;gap:8px;align-items:baseline;padding:5px 0;border-top:1px solid var(--line)}.links-pessoais li:first-child{border-top:0}.links-pessoais .lnk{margin-left:auto}
+
+/* gestor e fecho do projeto */
+.gestao-proj{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:-4px 0 12px}
+.gestor{display:inline-flex;gap:6px;align-items:center}.gestor select{width:auto;padding:3px 8px}
+.fecho-proj{position:relative;display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+.carimbo{display:inline-block;padding:3px 10px;border-radius:999px;background:rgba(79,195,161,.16);color:#4FC3A1;font-weight:600;font-size:13.5px;border:1px solid rgba(79,195,161,.35)}
+.fecho-painel{position:absolute;top:34px;left:0;z-index:7;width:min(380px,88vw);box-shadow:0 8px 28px rgba(0,0,0,.35)}
+.linha-check{display:flex;gap:8px;align-items:center;margin:4px 0}
+.carimbo.pequeno{padding:1px 8px;font-size:11.5px}
