@@ -274,6 +274,11 @@ for oid, vs in por_orc.items():
                              l['EQUIPA'] or 0, l['QUANTIDADE'] or 0, l['PRECO_TABELA'], l['PRECO_APLICADO'] or 0, l['CUSTO_EXT_UNIT'],
                              l['HORAS_PESSOA'] or 0, tit, mes, terr))
 
+# portes DHL (150 €) da fatura CVP 420046043 repartidos pelos 6 ativos dessa fatura (igual à migração 0029)
+PORTES = {'2026.00020': (2482.78, 2555.52), '2026.00021': (740.42, 762.11), '2026.00022': (676.69, 696.51),
+          '2026.00023': (137.86, 141.90), '2026.00024': (569.02, 585.69), '2026.00025': (513.54, 528.58)}
+for x in ativos:
+    if x['codigo'] in PORTES and abs((x['valor'] or 0) - PORTES[x['codigo']][0]) < 0.005: x['valor'] = PORTES[x['codigo']][1]
 at_rows = [(a['codigo'], a['descricao'], a['valor'], a['vida'], a['inicio'], a['acumTOC2025'], a['tipoPagamento'] == 'Suportado por sócio', bool(a.get('provisorio')), a['confirmada2026'])
            for a in ativos]
 
