@@ -40,7 +40,7 @@ export default async function FichaProjeto({ params, searchParams }: { params: P
     sb.from('projeto').select(`${CAMPOS_CAB}, exercicio_origem, tipo`).eq('id', id).maybeSingle(), pessoasAtivas(sb),
     orcados(sb, id), numeros(sb, id),
     sb.rpc('horas_projeto', { p_projeto: id }),
-    sb.from('horas_oferecidas').select('id, horas, motivo, data, pessoa(nome)').eq('projeto_id', id),
+    sb.from('horas_oferecidas').select('id, horas, motivo, data, pessoa:pessoa!horas_oferecidas_pessoa_id_fkey(nome)').eq('projeto_id', id),
     sb.from('despesa').select('id, data, descricao, fornecedor_texto, custo_liquido, categoria, subcategoria, tipo, tratamento, por_rever, compensa_projeto_id, destino:projeto!despesa_compensa_projeto_id_fkey(nome)').eq('projeto_id', id).order('data', { ascending: false }),
     sb.from('fatura_projeto').select('valor, fatura(id, data, cliente_nome, descricao, base, anulada)').eq('projeto_id', id),
     sb.from('outro_proveito').select('data, entidade, descricao, valor').eq('projeto_id', id),

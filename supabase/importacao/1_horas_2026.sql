@@ -4310,6 +4310,9 @@ select p.id, i.data, sum(i.horas),
 from imp_horas i join pessoa p on p.nome = i.pessoa join imp_alvo a on a.projeto = i.projeto
 group by p.id, i.data, a.projeto_id, a.atividade_id, case when a.projeto_id is not null then i.fase end
 on conflict do nothing;   -- se a app já tem esse bloco (mesma pessoa, dia, projeto e fase), fica o da app
+-- blocos do Excel que alguém apagou na app não voltam
+delete from registo_horas r using registo_apagado a
+where r.origem = 'migracao_2026' and r.atualizado_por is null and a.tabela = 'registo_horas' and a.chave = public.chave_horas(r);
 
 insert into movimento_banco (pessoa_id, data, horas, tipo)
 select p.id, v.data::date, v.horas, v.tipo from (values
@@ -4360,6 +4363,7 @@ select 'registos de horas' as o_que, count(*)::text as quantos from registo_hora
 union all select 'total de horas', to_char(sum(horas), 'FM999999D00') from registo_horas where origem = 'migracao_2026'
 union all select 'pagamentos/acertos do banco', count(*)::text from movimento_banco where data between '2026-01-01' and '2026-12-31' and criado_por is null
 union all select 'ofertas de horas', count(*)::text from horas_oferecidas where motivo like '%(2026-%' and criado_por is null
+union all select 'blocos apagados na app (não voltam)', count(*)::text from registo_apagado where tabela = 'registo_horas'
 union all select 'ATENÇÃO · dias com horas da app e do Excel (ver se não estão em duplicado)', coalesce(string_agg(x, ' | '), '—') from (
   select p.nome || ' ' || to_char(r.data, 'DD/MM') x from registo_horas r join pessoa p on p.id = r.pessoa_id
   where r.data < '2026-12-21' and r.origem = 'app' and exists (select 1 from registo_horas m where m.pessoa_id = r.pessoa_id and m.data = r.data and m.origem = 'migracao_2026')

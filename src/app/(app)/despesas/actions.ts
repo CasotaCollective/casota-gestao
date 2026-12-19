@@ -9,12 +9,16 @@ export interface NovaDespesa {
   data: string; descricao: string; fornecedor: string; total: number; regime: string; custoManual?: number | null;
   categoria: string; categoriaNova?: boolean; tipo: TipoPag; projetoId: string | null; investimento: boolean; anos?: number | null;
   pagoPorPessoa?: string | null; externoId?: string | null; externoNome?: string; externoIban?: string; scan: boolean; possivelInvestimento?: boolean;
+  confirmarRepetida?: boolean;
 }
 
 const erroBonito = (m: string) => /row-level security/.test(m) ? 'Não tens permissão para lançar esta despesa.' : /iban/i.test(m) ? 'IBAN inválido.' : m;
 
-export async function novaDespesa(d: NovaDespesa): Promise<{ id?: string; erro?: string }> {
-  const { sb, pessoa } = await sessao();
+type Sessao = Awaited<ReturnType<typeof sessao>>;
+type Linha = Record<string, unknown>;
+
+/** Valida o formulário e devolve a linha a gravar (cria a categoria ou a pessoa externa se forem novas). */
+async function prepararDespesa({ sb, pessoa }: Sessao, d: NovaDespesa): Promise<{ linha?: Linha; erro?: string }> {
   if (!pessoa) return { erro: 'Conta sem pessoa associada.' };
   const socio = eSocio(pessoa);
   if (!valida(d.data)) return { erro: 'Data inválida.' };
@@ -59,17 +63,72 @@ export async function novaDespesa(d: NovaDespesa): Promise<{ id?: string; erro?:
       pagoPorExterno = ext.id;
     }
   }
-
-  const { data: nova, error } = await sb.from('despesa').insert({
+  return { linha: {
     data: d.data, descricao: d.descricao.trim(), fornecedor_texto: d.fornecedor.trim() || null, total, regime_iva: d.regime,
     custo_liquido: liquido, categoria, tratamento: d.investimento ? 'investimento' : 'corrente',
     anos_amortizacao: d.investimento ? Number(d.anos) : null, tipo: d.tipo,
     projeto_id: d.tipo === 'suportado_por_socio' ? null : d.projetoId, pago_por_pessoa: pagoPorPessoa, pago_por_externo: pagoPorExterno,
     scan_bizdocs: d.scan, possivel_investimento: !socio && !!d.possivelInvestimento,
-  }).select('id').single();
+  } };
+}
+
+/** Outra despesa com o mesmo dia e o mesmo total? Devolve a pergunta a fazer antes de gravar. */
+async function perguntaRepetida({ sb }: Sessao, d: NovaDespesa, exceto?: string): Promise<string | null> {
+  const total = Math.round(Number(d.total) * 100) / 100;
+  if (d.confirmarRepetida || !(total > 0) || !valida(d.data)) return null;
+  let q = sb.from('despesa').select('id, descricao, fornecedor_texto').eq('data', d.data).eq('total', total).limit(3);
+  if (exceto) q = q.neq('id', exceto);
+  const { data: iguais } = await q;
+  if (!iguais?.length) return null;
+  const lista = iguais.map((x) => `• ${x.id}: ${x.descricao}${x.fornecedor_texto ? ` (${x.fornecedor_texto})` : ''}`).join('\n');
+  return `Já existe uma despesa de ${total.toFixed(2).replace('.', ',')} € no mesmo dia:\n${lista}\n\nÉ outra despesa diferente? Carrega OK para gravar na mesma, ou Cancelar se já estava lançada.`;
+}
+
+export async function novaDespesa(d: NovaDespesa): Promise<{ id?: string; erro?: string; repetida?: string }> {
+  const s = await sessao();
+  const repetida = await perguntaRepetida(s, d);
+  if (repetida) return { repetida };
+  const { linha, erro } = await prepararDespesa(s, d);
+  if (erro || !linha) return { erro };
+  const { data: nova, error } = await s.sb.from('despesa').insert(linha).select('id').single();
   if (error) return { erro: erroBonito(error.message) };
   revalidatePath('/despesas', 'layout');
   return { id: nova.id };
+}
+
+export async function editarDespesa(id: string, d: NovaDespesa): Promise<{ id?: string; erro?: string; repetida?: string }> {
+  const s = await sessao();
+  const { sb, pessoa } = s;
+  if (!pessoa) return { erro: 'Conta sem pessoa associada.' };
+  const { data: antes } = await sb.from('despesa').select('id, categoria, tratamento, possivel_investimento').eq('id', id).maybeSingle();
+  if (!antes) return { erro: 'Despesa não encontrada.' };
+  const repetida = await perguntaRepetida(s, d, id);
+  if (repetida) return { repetida };
+  if (antes.tratamento === 'investimento' && !d.investimento) {
+    const { data: at } = await sb.from('ativo').select('id').eq('despesa_id', id).maybeSingle();
+    if (at) return { erro: `Esta despesa tem a ficha de ativo ${at.id}. Para deixar de ser investimento, desliga ou apaga primeiro o ativo em Exercício › Ativos e contabilidade.` };
+  }
+  const { linha, erro } = await prepararDespesa(s, d);
+  if (erro || !linha) return { erro };
+  if (linha.categoria !== antes.categoria) linha.subcategoria = null;
+  if (eSocio(pessoa)) delete linha.possivel_investimento;      // só a equipa marca «pode ser investimento»; o sócio decide noutro sítio
+  const { error, count } = await sb.from('despesa').update(linha, { count: 'exact' }).eq('id', id);
+  if (error) return { erro: erroBonito(error.message) };
+  if (!count) return { erro: 'Não tens permissão para alterar esta despesa.' };
+  revalidatePath('/despesas', 'layout');
+  return { id };
+}
+
+export async function apagarDespesa(id: string): Promise<{ erro?: string }> {
+  const { sb, pessoa } = await sessao();
+  if (!pessoa || !eSocio(pessoa)) return { erro: 'Só os sócios apagam despesas.' };
+  const { data: at } = await sb.from('ativo').select('id').eq('despesa_id', id).maybeSingle();
+  if (at) return { erro: `Esta despesa tem a ficha de ativo ${at.id}. Apaga ou desliga primeiro o ativo em Exercício › Ativos e contabilidade.` };
+  const { error, count } = await sb.from('despesa').delete({ count: 'exact' }).eq('id', id);
+  if (error) return { erro: erroBonito(error.message) };
+  if (!count) return { erro: 'Não foi possível apagar (sem permissão ou já apagada).' };
+  revalidatePath('/despesas', 'layout');
+  return {};
 }
 
 export async function marcarScan(id: string, valor: boolean): Promise<{ erro?: string }> {

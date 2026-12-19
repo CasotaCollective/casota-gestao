@@ -29,6 +29,10 @@ describe.runIf(temDados)('passagem para a app: as reimportações nunca apagam o
     const fixa = String(await um(`select id from despesa_fixa where origem = 'migracao_2026' and grupo = 'estrutura' order by id limit 1`));
     const blocoExcel = (await db.query<any>(`select id, horas from registo_horas where origem = 'migracao_2026' and data < '2026-12-01' order by id limit 1`)).rows[0];
     const proj = String(await um(`select id from projeto where estado <> 'cancelado' order by id limit 1`));
+    const apagada = String(await um(`select id from despesa d where id like 'MIG-%' and id <> '${despesa}' and not exists (select 1 from ativo a where a.despesa_id = d.id) order by id desc limit 1`));
+    const blocoApagado = (await db.query<any>(`select id, pessoa_id, data::text, projeto_id, atividade_id from registo_horas where origem = 'migracao_2026' and data < '2026-12-01' and id <> ${blocoExcel.id} order by id desc limit 1`)).rows[0];
+    await db.exec(`delete from registo_horas where id = -1`);   // apagar fora da app (SQL Editor) não fica registado
+    expect(Number(await um(`select count(*) from registo_apagado`))).toBe(0);
     await comoMiguel(`
       update despesa set descricao = 'corrigida na app', categoria = 'Outros' where id = '${despesa}';
       update ativo set provisorio = false, notas = 'confirmado na app' where id = '${ativo}';
@@ -36,7 +40,10 @@ describe.runIf(temDados)('passagem para a app: as reimportações nunca apagam o
       update registo_horas set horas = horas + 1 where id = ${blocoExcel.id};
       select public.registar_horas('2026-12-22'::date, 3::numeric, '${proj}', null, 'Produção', 'na app', null);
       insert into despesa (id, data, descricao, total, regime_iva, custo_liquido, categoria, tratamento, tipo, scan_bizdocs)
-        values ('D-2026-9001', '2026-12-22', 'despesa nova na app', 10, 'Sem IVA / Isento', 10, 'Outros', 'corrente', 'pago_pela_casota', true);`);
+        values ('D-2026-9001', '2026-12-22', 'despesa nova na app', 10, 'Sem IVA / Isento', 10, 'Outros', 'corrente', 'pago_pela_casota', true);
+      delete from despesa where id = '${apagada}';
+      delete from registo_horas where id = ${blocoApagado.id};`);
+    expect(Number(await um(`select count(*) from registo_apagado`))).toBe(2);
     expect(await um(`select editado_na_app is not null from despesa where id = '${despesa}'`)).toBe(true);
 
     // reimportação (como em janeiro)
@@ -50,6 +57,10 @@ describe.runIf(temDados)('passagem para a app: as reimportações nunca apagam o
     expect(Number(await um(`select horas from registo_horas where id = ${blocoExcel.id}`))).toBeCloseTo(Number(blocoExcel.horas) + 1, 2);
     expect(Number(await um(`select count(*) from registo_horas where tarefa = 'na app' and data = '2026-12-22'`))).toBe(1);
     expect(Number(await um(`select count(*) from despesa where id = 'D-2026-9001'`))).toBe(1);
+    // o que foi apagado na app não volta
+    expect(Number(await um(`select count(*) from despesa where id = '${apagada}'`))).toBe(0);
+    expect(Number(await um(`select count(*) from registo_horas where pessoa_id = '${blocoApagado.pessoa_id}' and data = '${blocoApagado.data}'
+      and projeto_id is not distinct from ${blocoApagado.projeto_id ? `'${blocoApagado.projeto_id}'` : 'null'} and atividade_id is not distinct from ${blocoApagado.atividade_id ? `'${blocoApagado.atividade_id}'` : 'null'}`))).toBe(0);
     // e não duplicou nada do Excel
     expect(Number(await um(`select count(*) from despesa_fixa where origem = 'migracao_2026'`))).toBe(Number(await um(`select count(distinct (grupo, categoria, descricao, inicio)) from despesa_fixa where origem = 'migracao_2026'`)));
     expect(Number(await um(`select count(*) from (select pessoa_id, data, coalesce(projeto_id, atividade_id), coalesce(fase, '-') from registo_horas group by 1, 2, 3, 4 having count(*) > 1) x`))).toBe(0);

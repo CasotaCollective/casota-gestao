@@ -145,7 +145,7 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
             return (
               <div className="dia" key={d}>
                 <div className="dia-cab"><span><b>{nomeDia(d)}</b> <span className="muted small">{curta(d)}{d === hoje ? ' · hoje' : ''}</span></span><span className="n muted">{t ? h(t) : ''}</span></div>
-                {t > 0 && <div className="dia-cores" aria-hidden>{doDia.map((b) => <i key={b.id} style={{ flexGrow: b.horas, background: b.cor ?? 'var(--line)' }} title={`${b.nome} · ${h(b.horas)}`} />)}</div>}
+                {t > 0 && <div className="dia-cores" aria-hidden>{doDia.map((b) => <i key={b.id} style={{ flexGrow: b.horas, background: b.cor ?? 'var(--interno)' }} title={`${b.nome} · ${h(b.horas)}`} />)}</div>}
                 {doDia.map((b) => <Bloco key={b.id} b={b} editavel={proprio || socio || verComo} />)}
                 {!doDia.length && !eFds(d) && <div className="muted small">Sem horas.</div>}
               </div>

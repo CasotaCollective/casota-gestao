@@ -12,6 +12,7 @@ const MARCAS: { m: string; ficheiro: string; tabela: string; coluna: string; o_q
   { m: '0023', ficheiro: 'casota_atualizacao_19dez.sql', tabela: 'projeto', coluna: 'cor', o_que: 'passagem para a app' },
   { m: '0024', ficheiro: 'casota_atualizacao_19dez.sql', tabela: 'pessoal_tarefa', coluna: 'id', o_que: 'o meu espaço, gestor e fecho de projeto' },
   { m: '0027', ficheiro: 'casota_previsao_estado.sql', tabela: 'projeto', coluna: 'previsao_ano', o_que: 'previsão por ano' },
+  { m: '0030', ficheiro: 'casota_apagar_despesas.sql', tabela: 'registo_apagado', coluna: 'chave', o_que: 'apagar despesas e horas sem voltarem na importação' },
 ];
 
 export async function migracoesEmFalta(sb: SupabaseClient) {
@@ -34,7 +35,7 @@ export async function verificarDados(sb: SupabaseClient): Promise<Verificacao[]>
     sb.from('despesa').select('id, descricao').eq('tratamento', 'investimento').eq('por_rever', false),
     sb.from('ativo').select('id, descricao, valor, vida_anos, inicio, despesa_id'),
     sb.from('projeto').select('id, nome, estado, fechado_em').in('estado', ['concluido', 'cancelado']),
-    sb.from('registo_horas').select('pessoa_id, data, horas, projeto_id, pessoa(nome), atividade_interna(ausencia)').gte('data', menosDias(60)).limit(5000),
+    sb.from('registo_horas').select('pessoa_id, data, horas, projeto_id, pessoa:pessoa!registo_horas_pessoa_id_fkey(nome), atividade_interna(ausencia)').gte('data', menosDias(60)).limit(5000),
     sb.from('despesa').select('id, data, total, fornecedor_texto, descricao').gte('data', menosDias(120)).limit(5000),
   ]);
   for (const [nome, r] of [['faturas', fats], ['despesas', desp], ['ativos', ativos], ['projetos', projs], ['horas', horas]] as const)
@@ -65,10 +66,26 @@ export async function verificarDados(sb: SupabaseClient): Promise<Verificacao[]>
   const longos = [...porDia.values()].filter((x) => x.h > 16);
   if (longos.length) out.push({ nivel: 'aviso', texto: `${longos.length} ${longos.length === 1 ? 'dia' : 'dias'} com mais de 16 h de trabalho registadas por uma pessoa (pode ser um registo em duplicado)`, href: '/horas', detalhe: longos.slice(0, 8).map((x) => `${x.nome.split(' ')[0]} ${x.data.split('-').reverse().join('/')}: ${x.h} h`).join(' · ') });
 
-  // despesas possivelmente duplicadas (mesmo dia, valor e fornecedor)
-  const vistas = new Map<string, string[]>();
-  for (const d of (despRec.data ?? []).filter((x) => Math.abs(Number(x.total)) >= 20)) { const k = `${d.data}|${Number(d.total).toFixed(2)}|${(d.fornecedor_texto ?? '').toLowerCase().trim()}|${(d.descricao ?? '').toLowerCase().trim()}`; vistas.set(k, [...(vistas.get(k) ?? []), d.id]); }
-  const dup = [...vistas.values()].filter((ids) => ids.length > 1);
-  if (dup.length) out.push({ nivel: 'aviso', texto: `${dup.length} ${dup.length === 1 ? 'possível despesa duplicada' : 'possíveis despesas duplicadas'} (mesmo dia, valor, fornecedor e descrição, acima de 20 €)`, href: '/despesas', detalhe: dup.slice(0, 6).map((ids) => ids.join(' = ')).join(' · ') });
+  // despesas possivelmente duplicadas (mesmo dia, valor, fornecedor e descrição)
+  const dup = gruposDuplicados(despRec.data ?? []);
+  if (dup.length) out.push({ nivel: 'aviso', texto: `${dup.length} ${dup.length === 1 ? 'possível despesa duplicada' : 'possíveis despesas duplicadas'} (mesmo dia, valor, fornecedor e descrição, acima de 20 €)`, href: '/despesas?dup=1', detalhe: dup.slice(0, 6).map((ids) => ids.join(' = ')).join(' · ') });
   return out;
+}
+
+type DespesaCurta = { id: string; data: string; total: number | string; fornecedor_texto: string | null; descricao: string | null };
+/** Grupos de despesas com o mesmo dia, total, fornecedor e descrição (acima de 20 €): provável lançamento em duplicado. */
+export function gruposDuplicados(lista: DespesaCurta[]): string[][] {
+  const vistas = new Map<string, string[]>();
+  const norm = (x: string | null) => (x ?? '').toLowerCase().trim().replace(/\s+/g, ' ');
+  for (const d of lista.filter((x) => Math.abs(Number(x.total)) >= 20)) {
+    const k = `${d.data}|${Number(d.total).toFixed(2)}|${norm(d.fornecedor_texto)}|${norm(d.descricao)}`;
+    vistas.set(k, [...(vistas.get(k) ?? []), d.id]);
+  }
+  return [...vistas.values()].filter((ids) => ids.length > 1);
+}
+
+/** Despesas possivelmente duplicadas dos últimos 120 dias. */
+export async function despesasDuplicadas(sb: SupabaseClient): Promise<string[][]> {
+  const { data } = await sb.from('despesa').select('id, data, total, fornecedor_texto, descricao').gte('data', menosDias(120)).limit(5000);
+  return gruposDuplicados((data ?? []) as DespesaCurta[]);
 }

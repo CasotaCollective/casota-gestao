@@ -96,6 +96,9 @@ select p.id, i.data, sum(i.horas),
 from imp_horas i join pessoa p on p.nome = i.pessoa join imp_alvo a on a.projeto = i.projeto
 group by p.id, i.data, a.projeto_id, a.atividade_id, case when a.projeto_id is not null then i.fase end
 on conflict do nothing;   -- se a app já tem esse bloco (mesma pessoa, dia, projeto e fase), fica o da app
+-- blocos do Excel que alguém apagou na app não voltam
+delete from registo_horas r using registo_apagado a
+where r.origem = 'migracao_2026' and r.atualizado_por is null and a.tabela = 'registo_horas' and a.chave = public.chave_horas(r);
 
 insert into movimento_banco (pessoa_id, data, horas, tipo)
 select p.id, v.data::date, v.horas, v.tipo from (values
@@ -113,6 +116,7 @@ select 'registos de horas' as o_que, count(*)::text as quantos from registo_hora
 union all select 'total de horas', to_char(sum(horas), 'FM999999D00') from registo_horas where origem = 'migracao_2026'
 union all select 'pagamentos/acertos do banco', count(*)::text from movimento_banco where data between '2026-01-01' and '2026-12-31' and criado_por is null
 union all select 'ofertas de horas', count(*)::text from horas_oferecidas where motivo like '%(2026-%' and criado_por is null
+union all select 'blocos apagados na app (não voltam)', count(*)::text from registo_apagado where tabela = 'registo_horas'
 union all select 'ATENÇÃO · dias com horas da app e do Excel (ver se não estão em duplicado)', coalesce(string_agg(x, ' | '), '—') from (
   select p.nome || ' ' || to_char(r.data, 'DD/MM') x from registo_horas r join pessoa p on p.id = r.pessoa_id
   where r.data < '{CORTE}' and r.origem = 'app' and exists (select 1 from registo_horas m where m.pessoa_id = r.pessoa_id and m.data = r.data and m.origem = 'migracao_2026')
@@ -215,7 +219,8 @@ select d.id, d.data, d.fornecedor, d.descricao, d.total, d.regime, d.liquido, d.
        (select p.id from pessoa p where p.nome = d.pessoa), (select x.id from pessoa_externa x where x.nome = d.externo order by x.id limit 1),
        (select ip.projeto_id from imp_proj ip where ip.projeto is not distinct from d.projeto and ip.id_projeto is not distinct from d.id_projeto),
        true, d.reembolsado, d.tipo_documento, d.meio, d.subcategoria, d.observacoes, null
-from imp_desp d where d.id not in (select id from imp_manter);
+from imp_desp d where d.id not in (select id from imp_manter)
+  and d.id not in (select chave from registo_apagado where tabela = 'despesa');   -- apagadas na app não voltam
 update ativo a set despesa_id = l.despesa_id from imp_ligacoes l where a.id = l.ativo and exists (select 1 from despesa d where d.id = l.despesa_id);
 -- despesas «por rever» no Excel (ex.: sem fatura nem pagamento): ficam registadas mas fora das contas
 update despesa set por_rever = true where (id like 'MIG-%' or id like 'DESP%') and editado_na_app is null and observacoes like '%tipo no ficheiro de 2026: Por rever%';
@@ -230,6 +235,7 @@ select 'despesas' as o_que, count(*)::text as quantos from despesa where id like
 union all select 'total c/ IVA', to_char(sum(total), 'FM9999999D00') from despesa where id like 'MIG-%' or id like 'DESP%'
 union all select 'custo líquido', to_char(sum(custo_liquido), 'FM9999999D00') from despesa where id like 'MIG-%' or id like 'DESP%'
 union all select 'pagamentos de sócios', count(*)::text from despesa where (id like 'MIG-%' or id like 'DESP%') and tipo = 'suportado_por_socio'
+union all select 'apagadas na app (não voltam)', count(*)::text from registo_apagado where tabela = 'despesa'
 union all select 'adiantamentos por reembolsar', count(*)::text from despesa where (id like 'MIG-%' or id like 'DESP%') and tipo = 'adiantamento' and reembolsado_em is null
 union all select 'mantidas como estão na app (corrigidas lá)', count(*)::text from imp_manter
 union all select 'ATENÇÃO · possíveis duplicados (lançadas na app e também no Excel)', coalesce(string_agg(x, ' | '), '—') from (

@@ -1,3 +1,4 @@
+import { despesasDuplicadas } from '@/lib/verificacao';
 import { palavras } from '@/lib/pesquisa';
 import Link from 'next/link';
 import { sessao, eSocio } from '@/lib/sessao';
@@ -6,7 +7,7 @@ import { eur, num } from '@/lib/formato';
 import { todos } from '@/lib/todos';
 import { ScanToggle, MarcarPago, CopiarIban, DecidirInvestimento } from './Acoes';
 
-type SP = Promise<{ ano?: string; projeto?: string; mes?: string; tipo?: string; scan?: string; ok?: string; q?: string; categoria?: string; sub?: string; pendente?: string }>;
+type SP = Promise<{ ano?: string; projeto?: string; mes?: string; tipo?: string; scan?: string; ok?: string; q?: string; categoria?: string; sub?: string; pendente?: string; dup?: string; alterada?: string; apagada?: string }>;
 const um = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
 const TIPOS: Record<string, string> = { pago_pela_casota: 'Pago pela Casota', por_pagar: 'Por pagar', adiantamento: 'Adiantamento', suportado_por_socio: 'Pagamento de sócio' };
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -20,11 +21,14 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
   const ano = Number(sp.ano) || Number(hojeLisboa().slice(0, 4));
 
   const busca = palavras(sp.q ?? '');
+  const duplicadas = comoColab ? [] : await despesasDuplicadas(sb);
+  const dupIds = duplicadas.flat();
   const filtrar = () => { let q = sb.from('despesa')
     .select('id, data, descricao, fornecedor_texto, total, custo_liquido, categoria, subcategoria, compensa_projeto_id, tipo, tratamento, anos_amortizacao, projeto_id, scan_bizdocs, possivel_investimento, por_rever, reembolsado_em, pago_em, criado_por, projeto:projeto!despesa_projeto_id_fkey(nome), pago:pessoa!despesa_pago_por_pessoa_fkey(nome), externo:pessoa_externa(nome, iban)')
     .order('data', { ascending: false }).order('id', { ascending: false });
   // pendentes (adiantamentos por reembolsar, despesas por pagar): de todos os anos
-  if (sp.pendente === '1') q = q.or('and(tipo.eq.adiantamento,reembolsado_em.is.null),and(tipo.eq.por_pagar,pago_em.is.null)');
+  if (sp.dup === '1') q = q.in('id', dupIds.length ? dupIds : ['-']);
+  else if (sp.pendente === '1') q = q.or('and(tipo.eq.adiantamento,reembolsado_em.is.null),and(tipo.eq.por_pagar,pago_em.is.null)');
   else q = q.gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`);
   if (sp.projeto === 'geral') q = q.is('projeto_id', null).neq('tipo', 'suportado_por_socio');
   else if (sp.projeto) q = q.eq('projeto_id', sp.projeto);
@@ -57,7 +61,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
   const liquido = lista.reduce((a, d) => a + num(d.custo_liquido), 0);
   const bizdocs = typeof atalho?.valor === 'string' ? atalho.valor : null;
   const filtro = (o: Record<string, string | undefined>) => {
-    const p = new URLSearchParams(Object.entries({ ano: sp.ano, projeto: sp.projeto, mes: sp.mes, tipo: sp.tipo, scan: sp.scan, q: sp.q, pendente: sp.pendente, ...o }).filter(([, v]) => v) as [string, string][]);
+    const p = new URLSearchParams(Object.entries({ ano: sp.ano, projeto: sp.projeto, mes: sp.mes, tipo: sp.tipo, scan: sp.scan, q: sp.q, pendente: sp.pendente, dup: sp.dup, ...o }).filter(([, v]) => v) as [string, string][]);
     return `/despesas?${p}`;
   };
   const nomeProjeto = sp.projeto === 'geral' ? 'Despesas gerais' : (projetos ?? []).find((p) => p.id === sp.projeto)?.nome;
@@ -87,8 +91,17 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
           <Link className="btn sm" href={filtro({ pendente: '1', ano: undefined, projeto: undefined, mes: undefined, tipo: undefined, scan: undefined, q: undefined })}>Ver quais</Link>
         </div>
       )}
+      {duplicadas.length > 0 && sp.dup !== '1' && (
+        <div className="aviso warn">
+          <span><b>{duplicadas.length === 1 ? 'Possível despesa lançada duas vezes' : `${duplicadas.length} possíveis despesas lançadas duas vezes`}</b> (mesmo dia, valor, fornecedor e descrição): {duplicadas.map((g) => g.join(' = ')).join(' · ')}. Se for repetida, apaga uma.</span>
+          <Link className="btn sm" href={filtro({ dup: '1', pendente: undefined, ano: undefined, projeto: undefined, mes: undefined, tipo: undefined, scan: undefined, q: undefined })}>Ver quais</Link>
+        </div>
+      )}
+      {sp.dup === '1' && <div className="aviso"><span>A mostrar só as <b>despesas possivelmente repetidas</b>. Se for a mesma despesa, apaga uma; se forem diferentes, muda a descrição de uma para o aviso desaparecer.</span><Link className="btn sm" href={filtro({ dup: undefined })}>Ver todas</Link></div>}
       {sp.pendente === '1' && <div className="aviso"><span>A mostrar só os <b>adiantamentos por reembolsar e as despesas por pagar</b>, de todos os anos.</span><Link className="btn sm" href={filtro({ pendente: undefined })}>Ver todas</Link></div>}
       {sp.ok && <div className="aviso good">Despesa {sp.ok} lançada.</div>}
+      {sp.alterada && <div className="aviso good">Despesa {sp.alterada} alterada.</div>}
+      {sp.apagada && <div className="aviso good">Despesa {sp.apagada} apagada. Não volta a entrar nas importações do Excel.</div>}
       <div className="cab">
         <div><h1>Despesas {ano}</h1><div className="muted">{busca.length ? `Resultados para «${(sp.q ?? '').trim()}» · ` : ''}{sp.categoria ? <>{sp.categoria}{sp.sub ? ` · ${sp.sub}` : ''} (<Link href={filtro({ categoria: undefined, sub: undefined })}>tirar</Link>) · </> : ''}{nomeProjeto ?? (socio ? 'Todas as despesas' : 'Despesas de projetos')}</div></div>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -134,7 +147,7 @@ export default async function Despesas({ searchParams }: { searchParams: SP }) {
                 const ext = um(d.externo as { nome: string; iban: string | null } | { nome: string; iban: string | null }[] | null);
                 return (
                   <tr key={d.id}>
-                    <td className="n small">{curta(d.data)}<div className="muted">{d.id}</div></td>
+                    <td className="n small">{curta(d.data)}<div className="muted">{d.id}</div>{(socio || d.criado_por === pessoa.id) && !comoColab && <Link className="small" href={`/despesas/${d.id}`}>Alterar</Link>}</td>
                     <td><b>{d.descricao}</b><div className="small muted">{[d.fornecedor_texto, d.categoria].filter(Boolean).join(' · ')}</div>
                       {d.tratamento === 'investimento' && <span className="tag acc">Investimento · {d.anos_amortizacao} anos</span>}
                       {d.por_rever && <span className="tag warn" title="Fica registada mas não entra nas contas até ser decidido o que fazer">Por rever · não conta</span>}

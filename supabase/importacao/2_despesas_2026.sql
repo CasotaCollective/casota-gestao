@@ -1165,7 +1165,8 @@ select d.id, d.data, d.fornecedor, d.descricao, d.total, d.regime, d.liquido, d.
        (select p.id from pessoa p where p.nome = d.pessoa), (select x.id from pessoa_externa x where x.nome = d.externo order by x.id limit 1),
        (select ip.projeto_id from imp_proj ip where ip.projeto is not distinct from d.projeto and ip.id_projeto is not distinct from d.id_projeto),
        true, d.reembolsado, d.tipo_documento, d.meio, d.subcategoria, d.observacoes, null
-from imp_desp d where d.id not in (select id from imp_manter);
+from imp_desp d where d.id not in (select id from imp_manter)
+  and d.id not in (select chave from registo_apagado where tabela = 'despesa');   -- apagadas na app não voltam
 update ativo a set despesa_id = l.despesa_id from imp_ligacoes l where a.id = l.ativo and exists (select 1 from despesa d where d.id = l.despesa_id);
 -- despesas «por rever» no Excel (ex.: sem fatura nem pagamento): ficam registadas mas fora das contas
 update despesa set por_rever = true where (id like 'MIG-%' or id like 'DESP%') and editado_na_app is null and observacoes like '%tipo no ficheiro de 2026: Por rever%';
@@ -1180,6 +1181,7 @@ select 'despesas' as o_que, count(*)::text as quantos from despesa where id like
 union all select 'total c/ IVA', to_char(sum(total), 'FM9999999D00') from despesa where id like 'MIG-%' or id like 'DESP%'
 union all select 'custo líquido', to_char(sum(custo_liquido), 'FM9999999D00') from despesa where id like 'MIG-%' or id like 'DESP%'
 union all select 'pagamentos de sócios', count(*)::text from despesa where (id like 'MIG-%' or id like 'DESP%') and tipo = 'suportado_por_socio'
+union all select 'apagadas na app (não voltam)', count(*)::text from registo_apagado where tabela = 'despesa'
 union all select 'adiantamentos por reembolsar', count(*)::text from despesa where (id like 'MIG-%' or id like 'DESP%') and tipo = 'adiantamento' and reembolsado_em is null
 union all select 'mantidas como estão na app (corrigidas lá)', count(*)::text from imp_manter
 union all select 'ATENÇÃO · possíveis duplicados (lançadas na app e também no Excel)', coalesce(string_agg(x, ' | '), '—') from (

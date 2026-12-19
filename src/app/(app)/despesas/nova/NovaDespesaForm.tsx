@@ -6,35 +6,41 @@ import { custoLiquido, ibanValido, REGIMES_IVA, REGIME_MANUAL, type RegimeIva } 
 import { eur } from '@/lib/formato';
 import { Campo } from '@/components/Campo';
 import { EscolherData } from '@/components/EscolherData';
-import { novaDespesa, type TipoPag } from '../actions';
+import { novaDespesa, editarDespesa, apagarDespesa, type TipoPag } from '../actions';
 import { criarProjeto } from '../../horas/actions';
 
 const n = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 
-export function NovaDespesaForm({ hoje, socio, euId, projetos, pessoas, externos, nomesSocios, categorias }: {
-  hoje: string; socio: boolean; euId: string; projetos: OpcaoProjeto[]; categorias: string[];
+export interface DespesaInicial {
+  id: string; data: string; descricao: string; fornecedor: string; total: number; regime: string; custo: number; categoria: string;
+  tipo: TipoPag; projeto: Escolha; investimento: boolean; anos: number | null; pagoPorPessoa: string | null; externoId: string | null;
+  scan: boolean; possivel: boolean;
+}
+
+export function NovaDespesaForm({ hoje, socio, euId, projetos, pessoas, externos, nomesSocios, categorias, inicial }: {
+  hoje: string; socio: boolean; euId: string; projetos: OpcaoProjeto[]; categorias: string[]; inicial?: DespesaInicial;
   pessoas: { id: string; nome: string; perfil: string }[]; externos: { id: string; nome: string; iban: string | null }[]; nomesSocios: Record<number, string>;
 }) {
   const router = useRouter();
-  const [data, setData] = useState(hoje);
-  const [descricao, setDescricao] = useState('');
-  const [fornecedor, setFornecedor] = useState('');
-  const [total, setTotal] = useState('');
-  const [regime, setRegime] = useState<string>('23% · deduz 100%');
-  const [manual, setManual] = useState('');
-  const [categoria, setCategoria] = useState('');
+  const [data, setData] = useState(inicial?.data ?? hoje);
+  const [descricao, setDescricao] = useState(inicial?.descricao ?? '');
+  const [fornecedor, setFornecedor] = useState(inicial?.fornecedor ?? '');
+  const [total, setTotal] = useState(inicial ? String(inicial.total).replace('.', ',') : '');
+  const [regime, setRegime] = useState<string>(inicial ? (inicial.regime in REGIMES_IVA ? inicial.regime : REGIME_MANUAL) : '23% · deduz 100%');
+  const [manual, setManual] = useState(inicial && !(inicial.regime in REGIMES_IVA) ? String(inicial.custo).replace('.', ',') : '');
+  const [categoria, setCategoria] = useState(inicial?.categoria ?? '');
   const [novaCat, setNovaCat] = useState('');
-  const [tipo, setTipo] = useState<TipoPag>('pago_pela_casota');
-  const [projeto, setProjeto] = useState<Escolha>(null);
-  const [geral, setGeral] = useState(false);
-  const [investimento, setInvestimento] = useState(false);
-  const [possivel, setPossivel] = useState(false);
-  const [anos, setAnos] = useState('3');
-  const [quem, setQuem] = useState(euId);            // adiantamento / sócio que pagou
-  const [externo, setExterno] = useState('');        // '' = da equipa; 'novo'; ou id
+  const [tipo, setTipo] = useState<TipoPag>(inicial?.tipo ?? 'pago_pela_casota');
+  const [projeto, setProjeto] = useState<Escolha>(inicial?.projeto ?? null);
+  const [geral, setGeral] = useState(!!inicial && !inicial.projeto && inicial.tipo !== 'suportado_por_socio');
+  const [investimento, setInvestimento] = useState(inicial?.investimento ?? false);
+  const [possivel, setPossivel] = useState(inicial?.possivel ?? false);
+  const [anos, setAnos] = useState(String(inicial?.anos ?? 3));
+  const [quem, setQuem] = useState(inicial?.pagoPorPessoa ?? euId);            // adiantamento / sócio que pagou
+  const [externo, setExterno] = useState(inicial?.externoId ?? '');        // '' = da equipa; 'novo'; ou id
   const [extNome, setExtNome] = useState('');
   const [extIban, setExtIban] = useState('');
-  const [scan, setScan] = useState(false);
+  const [scan, setScan] = useState(inicial?.scan ?? false);
   const [erro, setErro] = useState('');
   const [p, start] = useTransition();
 
@@ -48,19 +54,33 @@ export function NovaDespesaForm({ hoje, socio, euId, projetos, pessoas, externos
   const nomeSocios = nomesSocios[ano];
   const ibanOk = !extIban || ibanValido(extIban);
 
+  function apagar() {
+    if (!inicial || !confirm(`Apagar a despesa ${inicial.id} (${inicial.descricao})? Não volta a entrar nas importações do Excel.`)) return;
+    start(async () => {
+      const r = await apagarDespesa(inicial.id);
+      if (r.erro) setErro(r.erro); else { router.push(`/despesas?apagada=${inicial.id}`); router.refresh(); }
+    });
+  }
+
   function guardar(e: React.FormEvent) {
     e.preventDefault(); setErro('');
     if (tipo !== 'suportado_por_socio' && !projeto && !geral) { setErro('Escolhe o projeto, ou marca «Despesa geral».'); return; }
     start(async () => {
-      const r = await novaDespesa({
+      const dados = {
         data, descricao, fornecedor, total: n(total), regime, custoManual: regime === REGIME_MANUAL ? n(manual) : null,
         categoria: categoria === '__nova__' ? novaCat : categoria, categoriaNova: categoria === '__nova__', tipo,
         projetoId: tipo === 'suportado_por_socio' || geral ? null : projeto?.id ?? null, investimento, anos: investimento ? Number(anos) : null,
         pagoPorPessoa: tipo === 'suportado_por_socio' || (tipo === 'adiantamento' && !externo) ? quem : null,
         externoId: tipo === 'adiantamento' && externo && externo !== 'novo' ? externo : null,
         externoNome: extNome, externoIban: extIban, scan, possivelInvestimento: possivel,
-      });
-      if (r.erro) setErro(r.erro); else { router.push(`/despesas?ok=${r.id}`); router.refresh(); }
+      };
+      const gravar = (x: typeof dados & { confirmarRepetida?: boolean }) => inicial ? editarDespesa(inicial.id, x) : novaDespesa(x);
+      let r = await gravar(dados);
+      if (r.repetida) {
+        if (!confirm(r.repetida)) { setErro(inicial ? 'Não foi gravada.' : 'Não foi gravada: já estava lançada.'); return; }
+        r = await gravar({ ...dados, confirmarRepetida: true });
+      }
+      if (r.erro) setErro(r.erro); else { router.push(inicial ? `/despesas?alterada=${r.id}` : `/despesas?ok=${r.id}`); router.refresh(); }
     });
   }
 
@@ -159,7 +179,10 @@ export function NovaDespesaForm({ hoje, socio, euId, projetos, pessoas, externos
       </label>
 
       {erro && <p className="erro small" style={{ margin: 0 }}>{erro}</p>}
-      <div><button className="btn pri" disabled={p}>{p ? 'A guardar…' : 'Lançar despesa'}</button></div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="btn pri" disabled={p}>{p ? 'A guardar…' : inicial ? 'Guardar alterações' : 'Lançar despesa'}</button>
+        {inicial && socio && <button type="button" className="btn lixo" style={{ marginLeft: 'auto' }} disabled={p} onClick={apagar}>Apagar despesa</button>}
+      </div>
     </form>
   );
 }

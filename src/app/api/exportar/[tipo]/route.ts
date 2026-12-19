@@ -51,7 +51,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
 
   if (tipo === 'horas') {
     const linhas = await todos<Record<string, unknown>>((de, ate) => {
-      let q = sb.from('registo_horas').select('data, horas, fase, tarefa, pessoa(nome), projeto(id, nome), atividade_interna(nome)').gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`);
+      let q = sb.from('registo_horas').select('data, horas, fase, tarefa, pessoa:pessoa!registo_horas_pessoa_id_fkey(nome), projeto(id, nome), atividade_interna(nome)').gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`);
       if (sp.pessoa) q = q.eq('pessoa_id', sp.pessoa);
       if (sp.projeto) q = q.eq('projeto_id', sp.projeto);
       return q.order('data').order('id').range(de, ate);

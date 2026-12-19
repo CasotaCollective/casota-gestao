@@ -22,7 +22,7 @@ export default async function Analise({ searchParams }: { searchParams: SP }) {
   ]);
   const link = (o: Record<string, string | undefined>) => `/horas/analise?${new URLSearchParams(Object.entries({ ver, q: sp.q, pessoa: sp.pessoa, projeto: sp.projeto, ano: String(ano), ...o }).filter(([, v]) => v) as [string, string][])}`;
 
-  let q = sb.from('registo_horas').select('id, data, horas, fase, tarefa, pessoa_id, projeto_id, atividade_id, pessoa(nome), projeto(nome), atividade_interna(nome)')
+  let q = sb.from('registo_horas').select('id, data, horas, fase, tarefa, pessoa_id, projeto_id, atividade_id, pessoa:pessoa!registo_horas_pessoa_id_fkey(nome), projeto(nome), atividade_interna(nome)')
     .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`);
   if (pessoaId) q = q.eq('pessoa_id', pessoaId);
   if (sp.projeto) q = q.eq('projeto_id', sp.projeto);
@@ -30,7 +30,8 @@ export default async function Analise({ searchParams }: { searchParams: SP }) {
   const ps = palavras(busca);
   if (ver === 'pesquisa') for (const w of ps) q = q.ilike('pesquisa', `%${w}%`);
   const precisa = ver === 'projetos' || busca || sp.projeto || pessoaId;
-  const { data: regs } = ver === 'pesquisa' && precisa ? await q.order('data', { ascending: false }).limit(500) : { data: [] };
+  const { data: regs, error: erroRegs } = ver === 'pesquisa' && precisa ? await q.order('data', { ascending: false }).limit(500) : { data: [], error: null };
+  if (erroRegs) throw new Error(`Não foi possível ler as horas: ${erroRegs.message}`);
   const { data: agrup } = ver === 'projetos'
     ? await sb.rpc('horas_agrupadas', { p_de: `${ano}-01-01`, p_ate: `${ano}-12-31`, p_pessoa: pessoaId || null, p_projeto: sp.projeto || null })
     : { data: [] };
