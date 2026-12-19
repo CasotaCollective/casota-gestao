@@ -9,6 +9,7 @@ import { orcados, numeros } from '@/lib/projetos';
 import { bancoDeHoras, metaSemana } from '@/domain/horas';
 import { mesesAte } from '@/domain/fixas';
 import { PRIMEIRO_MES_APP, INICIO_APP } from './horas/fecho/calculo';
+import { migracoesEmFalta } from '@/lib/verificacao';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 type Alerta = { texto: React.ReactNode; href: string; acao: string; nivel: 'warn' | 'info' };
@@ -62,6 +63,7 @@ export default async function Inicio() {
   const porAtribuir = (faturas ?? []).filter((f) => f.classificacao === 'projeto' && f.data >= `${ano}-01-01` && !((f.fatura_projeto ?? []) as unknown[]).length);
 
   const alertas: Alerta[] = [];
+  for (const x of await migracoesEmFalta(sb)) alertas.push({ nivel: 'warn', texto: <><b>Falta correr no Supabase a migração {x.m}</b> ({x.o_que}): ficheiro {x.ficheiro}.</>, href: '/configuracao#base', acao: 'Ver' });
   if (semScan) alertas.push({ nivel: 'warn', texto: <><b>{semScan} {semScan === 1 ? 'despesa' : 'despesas'} sem scan no BizDocs</b>: a contabilidade precisa dos documentos.</>, href: '/despesas?scan=pendente', acao: 'Ver' });
   const fechoEmFalta = mesAnterior >= PRIMEIRO_MES_APP ? equipa.filter((p) => !(fechos ?? []).some((f) => f.pessoa_id === p.id)) : [];
   if (fechoEmFalta.length) alertas.push({ nivel: 'warn', texto: <><b>Fecho de {MESES[Number(mesAnterior.slice(5)) - 1]} por fazer</b>: {fechoEmFalta.map((p) => p.nome.split(' ')[0]).join(', ')}.</>, href: `/horas/fecho?mes=${mesAnterior}`, acao: 'Fechar' });

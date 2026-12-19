@@ -8,7 +8,7 @@ import { calcExercicio, type DespesaEx, type AtivoEx } from '@/domain/exercicio'
 /** Junta tudo o que o resumo do exercício precisa (faturação, outros proveitos, fixas, despesas, ativos, taxas) e faz as contas. */
 export async function carregarExercicio(sb: SupabaseClient, ano: number, ateMes = 12) {
   const fimPeriodo = ateMes >= 12 ? `${ano}-12-31` : new Date(Date.UTC(ano, ateMes, 0)).toISOString().slice(0, 10);
-  const [p, faturas, outros, { data: fixasDb }, { data: valores }, despesas, { data: ativosDb }, { data: nomeSocios }, { data: ppc }] = await Promise.all([
+  const [p, faturas, outros, rFixas, rValores, despesas, rAtivos, { data: nomeSocios }, rPpc] = await Promise.all([
     parametros(sb, ano),
     todos<{ base: number }>((de, ate) => sb.from('fatura').select('base').eq('anulada', false).gte('data', `${ano}-01-01`).lte('data', fimPeriodo).range(de, ate)),
     sb.from('outro_proveito').select('id, data, entidade, descricao, valor, projeto_id, observacoes, origem, projeto(nome)').gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).order('data'),
@@ -21,6 +21,10 @@ export async function carregarExercicio(sb: SupabaseClient, ano: number, ateMes 
     sb.from('pagamentos_socios_nome').select('nome').eq('exercicio', ano).maybeSingle(),
     sb.from('parametro').select('chave, valor').eq('exercicio', ano).in('chave', ['pagamentos_por_conta', 'irc_ajustamentos', 'irc_tributacoes_autonomas', 'irc_notas']),   // só deste ano
   ]);
+  // nunca fazer contas com uma leitura falhada: melhor um erro visível do que números errados
+  for (const [nome, r] of [['outros proveitos', outros], ['despesas fixas', rFixas], ['valores das fixas', rValores], ['ativos', rAtivos], ['parâmetros do IRC', rPpc]] as const)
+    if (r.error) throw new Error(`Não foi possível ler ${nome}: ${r.error.message}`);
+  const fixasDb = rFixas.data, valores = rValores.data, ativosDb = rAtivos.data, ppc = rPpc.data;
   const taxa = Number(p.taxa_ss_patronal ?? 0.2375);
   const linhas = (fixasDb ?? []).map((l) => {
     const reais: Record<number, number> = {};
@@ -60,17 +64,18 @@ export async function previsaoFimDoAno(sb: SupabaseClient, ano: number) {
   const { irc } = await import('@/domain/exercicio');
   const [r, orc, nums, { data: projs }] = await Promise.all([
     carregarExercicio(sb, ano, 12), orcados(sb), numeros(sb),
-    sb.from('projeto').select('id, nome, estado, exercicio_origem').in('estado', ['adjudicado', 'em_producao']).lte('exercicio_origem', ano),
+    sb.from('projeto').select('id, nome, estado, exercicio_origem, previsao_ano').in('estado', ['adjudicado', 'em_producao']).lte('exercicio_origem', ano),
   ]);
-  const projetos = (projs ?? []).map((p) => {
+  const todosP = (projs ?? []).map((p) => {
     const o = orc.get(p.id), n = nums.get(p.id);
     const porFaturar = Math.max((o?.venda ?? 0) - (n?.faturado ?? 0), 0);
     const despesasPorFazer = o?.custosExternos != null ? Math.max(o.custosExternos - (n?.despesas ?? 0), 0) : 0;
-    return { id: p.id, nome: p.nome, porFaturar, despesasPorFazer };
+    return { id: p.id, nome: p.nome, porFaturar, despesasPorFazer, adiado: (p.previsao_ano ?? 0) > ano };
   }).filter((p) => p.porFaturar > 0.01 || p.despesasPorFazer > 0.01).sort((a, b) => b.porFaturar - a.porFaturar);
+  const projetos = todosP.filter((p) => !p.adiado);
   const porFaturar = projetos.reduce((a, p) => a + p.porFaturar, 0);
   const despesasPorFazer = projetos.reduce((a, p) => a + p.despesasPorFazer, 0);
   const resultado = Math.round((r.resultado + porFaturar - despesasPorFazer) * 100) / 100;
   const imp = irc(resultado, r.taxas);
-  return { base: r, porFaturar, despesasPorFazer, resultado, irc: imp, liquido: Math.round((resultado - imp.total) * 100) / 100, projetos };
+  return { base: r, porFaturar, despesasPorFazer, resultado, irc: imp, liquido: Math.round((resultado - imp.total) * 100) / 100, projetos, adiados: todosP.filter((p) => p.adiado) };
 }

@@ -30,9 +30,9 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
   const corrente = ano === anoAtual;
   const ateMes = corrente && sp.periodo !== 'ano' ? mesAtual : 12;
   const [r, { data: projs }, prev] = await Promise.all([
-    carregarExercicio(sb, ano, ateMes),
+    carregarExercicio(sb, ano, ateMes).catch((e: Error) => e),
     sb.from('projeto').select('id, nome').order('nome'),
-    ano >= anoAtual ? previsaoFimDoAno(sb, ano) : Promise.resolve(null),
+    ano >= anoAtual ? previsaoFimDoAno(sb, ano).catch(() => null) : Promise.resolve(null),
   ]);
   // o que passa para o ano seguinte (a partir de novembro do ano em curso, ou para anos passados)
   const mostraPassagem = ano < anoAtual || (corrente && mesAtual >= 11);
@@ -51,6 +51,7 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
     return { abertos: abertos ?? [], fechados: fechados ?? 0, porFechar: porFechar ?? [], porReceber: { n: porReceber.length, v: porReceber.reduce((a, x) => a + x, 0) },
       pend: pend ?? [], amort: seguinte.amortizacoes, fixas: seguinte.fixas };
   })() : null;
+  if (r instanceof Error) return <div className="card"><h1>Exercício {ano}</h1><p className="erro">{r.message}</p><p className="small muted">As contas não são mostradas para não aparecerem números errados. Envia uma captura disto ao Claude.</p></div>;
   const link = (o: Record<string, string>) => `/exercicio?${new URLSearchParams({ ano: String(ano), ...(sp.periodo ? { periodo: sp.periodo } : {}), ...o })}`;
   const periodoTxt = ateMes < 12 ? `até ao fim de ${MESES[ateMes - 1]}` : 'ano completo';
   const t = r.taxas;
@@ -118,7 +119,7 @@ export default async function Exercicio({ searchParams }: { searchParams: Promis
             <section className="card">
               <h2>Previsão para o fim de {ano}</h2>
               <p className="small muted" style={{ marginTop: 0 }}>Quanto deve dar o ano: o que já está lançado, mais o que ainda se vai faturar até 31 de dezembro nos projetos adjudicados, menos o que esses orçamentos ainda preveem gastar.</p>
-              <Previsao ano={ano} base={prev.base.resultado} taxas={t} projetos={prev.projetos} />
+              <Previsao ano={ano} base={prev.base.resultado} taxas={t} projetos={prev.projetos} adiados={prev.adiados} />
             </section>
           )}
           <section className="card">

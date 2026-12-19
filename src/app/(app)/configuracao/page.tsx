@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { sessao, eSocio } from '@/lib/sessao';
 import { hojeLisboa } from '@/lib/datas';
 import { parametros } from '@/lib/regras';
+import { migracoesEmFalta } from '@/lib/verificacao';
 import { Projetos, NovaAtividade } from './Projetos';
 import { Parametros, TextoParametro, CustoHora, NomeSocios, Pessoa, Categoria, NovaCategoria, SemanasReduzidas } from './Formularios';
 
@@ -29,6 +30,7 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
     sb.rpc('ultimos_acessos'),
     sb.from('parametro').select('valor').eq('exercicio', ano).eq('chave', 'semanas_reduzidas').maybeSingle(),
   ]);
+  const faltam = await migracoesEmFalta(sb);
   const acessoDe = new Map(((acessos ?? []) as { pessoa_id: string; ultimo_acesso: string | null }[]).map((a) => [a.pessoa_id, a.ultimo_acesso]));
   const quando = (t: string | null | undefined) => t ? new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' }).format(new Date(t)) : null;
   const custoAtual = (pid: string | null) => {
@@ -42,6 +44,11 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
         <div><h1>Configuração</h1><div className="muted">Valores usados nas contas da app. Mudam a partir do ano escolhido; os anos anteriores ficam como estavam.</div></div>
         <div className="chips">{[ano - 1, ano, ano + 1].map((a) => <Link key={a} className={`chip ${a === ano ? 'on' : ''}`} href={`/configuracao?ano=${a}`}>{a}</Link>)}</div>
       </div>
+      <section id="base" className={`aviso ${faltam.length ? 'warn' : 'good'}`} style={{ display: 'block' }}>
+        {faltam.length ? <><b>Base de dados: faltam {faltam.length} {faltam.length === 1 ? 'migração' : 'migrações'}.</b> Correr no SQL Editor do Supabase, por esta ordem:
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{faltam.map((x) => <li key={x.m}>{x.m} · {x.o_que} — ficheiro <b>{x.ficheiro}</b></li>)}</ul></>
+          : <><b>Base de dados em dia:</b> todas as migrações estão aplicadas.</>}
+      </section>
       <div className="grid" style={{ gap: 16 }}>
         <section className="card">
           <h2>Horas e pagamentos · {ano}</h2>

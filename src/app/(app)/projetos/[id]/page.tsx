@@ -7,7 +7,7 @@ import { orcados, numeros, resultado, ESTADO_PROJ } from '@/lib/projetos';
 import { redirect } from 'next/navigation';
 import { SeccoesProducao, SECS_PRODUCAO } from '../../producao/[id]/Seccoes';
 import { CorProjeto } from './CorProjeto';
-import { Gestor, FecharProjeto } from './Gestao';
+import { Gestor, FecharProjeto, EstadoProjeto } from './Gestao';
 import { OferecerHoras } from './Oferecer';
 import { hojeLisboa } from '@/lib/datas';
 
@@ -187,6 +187,7 @@ function cabecalho(p: Cab, info: string | null, base: string, sec: string, extra
         </div>
       </div>
       <div className="gestao-proj">
+        {!p.fechado_em && <EstadoProjeto id={p.id} estado={p.estado} />}
         <Gestor id={p.id} gestor={p.gestor_id ?? null} pessoas={equipa} editavel />
         <FecharProjeto id={p.id} fechado={p.fechado_em ?? null} quem={fechou} nota={p.fechado_nota ?? null} pode avisos={avisosFecho} />
       </div>

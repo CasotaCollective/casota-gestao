@@ -151,3 +151,4 @@ input[type=checkbox],input[type=radio]{width:auto;flex:none}
 .ver-como{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:8px 16px;background:#5a3fd1;color:#fff;font-size:14px}
 .ver-como .btn{background:#fff;color:#2a1d6e;border-color:#fff}
 tr.fechado td:first-child b{color:var(--mute);font-weight:600}
+.pergunta-prev{display:grid;gap:6px;margin:6px 0 2px;padding:8px;border-radius:8px;background:var(--soft)}

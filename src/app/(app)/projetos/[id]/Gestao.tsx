@@ -1,6 +1,6 @@
 'use client';
 import { useState, useTransition } from 'react';
-import { definirGestor, fecharProjeto, reabrirProjeto } from '../actions';
+import { definirGestor, fecharProjeto, reabrirProjeto, mudarEstado } from '../actions';
 
 export function Gestor({ id, gestor, pessoas, editavel }: { id: string; gestor: string | null; pessoas: { id: string; nome: string }[]; editavel: boolean }) {
   const [v, setV] = useState(gestor ?? '');
@@ -54,5 +54,20 @@ export function FecharProjeto({ id, fechado, quem, nota, pode, avisos }: { id: s
         </div>
       )}
     </span>
+  );
+}
+
+const ESTADOS: [string, string][] = [['sem_orcamento', 'Sem orçamento'], ['em_orcamento', 'Em orçamento'], ['adjudicado', 'Adjudicado'], ['em_producao', 'Em produção'], ['concluido', 'Concluído'], ['cancelado', 'Cancelado']];
+/** Estado do projeto (sócios). «Concluído» e «Cancelado» tiram-no da lista das horas. */
+export function EstadoProjeto({ id, estado }: { id: string; estado: string }) {
+  const [v, setV] = useState(estado);
+  const [erro, setErro] = useState('');
+  const [p, start] = useTransition();
+  return (
+    <label className="small gestor" title="Concluído e Cancelado saem da lista das horas">Estado
+      <select value={v} disabled={p} onChange={(e) => { const antes = v; const n = e.target.value; setV(n); start(async () => { const r = await mudarEstado(id, n); if (r.erro) { setV(antes); setErro(r.erro); } }); }}>
+        {ESTADOS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+      </select>{erro && <span className="erro"> {erro}</span>}
+    </label>
   );
 }

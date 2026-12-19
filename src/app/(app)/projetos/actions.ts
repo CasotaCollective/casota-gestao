@@ -35,3 +35,21 @@ export async function reabrirProjeto(id: string): Promise<{ erro?: string }> {
   if (error) return { erro: error.message };
   revalidar(); return {};
 }
+
+/** Previsão do fim do ano: o que falta faturar neste projeto passa para outro ano (ou volta ao ano em curso com null). */
+export async function previsaoAno(id: string, ano: number | null): Promise<{ erro?: string }> {
+  const { sb, pessoa } = await sessao();
+  if (!eSocio(pessoa)) return { erro: 'Só os sócios mudam a previsão.' };
+  const { error } = await sb.from('projeto').update({ previsao_ano: ano }).eq('id', id);
+  if (error) return { erro: error.message };
+  revalidatePath('/exercicio', 'layout'); revalidatePath('/', 'layout');
+  return {};
+}
+
+export async function mudarEstado(id: string, estado: string): Promise<{ erro?: string }> {
+  const { sb, pessoa } = await sessao();
+  if (!eSocio(pessoa)) return { erro: 'Só os sócios mudam o estado do projeto.' };
+  const { error } = await sb.from('projeto').update({ estado }).eq('id', id);
+  if (error) return { erro: error.message };
+  revalidar(); return {};
+}
