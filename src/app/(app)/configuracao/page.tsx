@@ -45,8 +45,8 @@ export default async function Configuracao({ searchParams }: { searchParams: Pro
         <div className="chips">{[ano - 1, ano, ano + 1].map((a) => <Link key={a} className={`chip ${a === ano ? 'on' : ''}`} href={`/configuracao?ano=${a}`}>{a}</Link>)}</div>
       </div>
       <section id="base" className={`aviso ${faltam.length ? 'warn' : 'good'}`} style={{ display: 'block' }}>
-        {faltam.length ? <><b>Base de dados: faltam {faltam.length} {faltam.length === 1 ? 'migração' : 'migrações'}.</b> Correr no SQL Editor do Supabase, por esta ordem:
-          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{faltam.map((x) => <li key={x.m}>{x.m} · {x.o_que} — ficheiro <b>{x.ficheiro}</b></li>)}</ul></>
+        {faltam.length ? <><b>Base de dados: faltam {faltam.length} {faltam.length === 1 ? 'migração' : 'migrações'}.</b> Correr no SQL Editor do Supabase, por esta ordem, e confirmar que aparece «Success» no fim (se aparecer um erro, nada fica aplicado):
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{faltam.map((x) => <li key={x.m}>{x.m} · {x.o_que} — ficheiro <b>{x.ficheiro}</b>{x.erro && <div className="small muted">{x.erro}</div>}</li>)}</ul></>
           : <><b>Base de dados em dia:</b> todas as migrações estão aplicadas.</>}
       </section>
       <div className="grid" style={{ gap: 16 }}>

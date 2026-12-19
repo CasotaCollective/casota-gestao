@@ -15,9 +15,9 @@ const MARCAS: { m: string; ficheiro: string; tabela: string; coluna: string; o_q
 ];
 
 export async function migracoesEmFalta(sb: SupabaseClient) {
-  const r = await Promise.all(MARCAS.map(async (x) => ({ ...x, falta: !!(await sb.from(x.tabela).select(x.coluna).limit(1)).error })));
+  const r = await Promise.all(MARCAS.map(async (x) => { const { error } = await sb.from(x.tabela).select(x.coluna).limit(1); return { ...x, falta: !!error, erro: error?.message ?? '' }; }));
   const rpc = await sb.rpc('producao_resumo');
   const faltam = r.filter((x) => x.falta);
-  if (rpc.error && /function|does not exist|Could not find/i.test(rpc.error.message)) faltam.push({ m: '0026', ficheiro: 'casota_projetos_equipa.sql', tabela: '', coluna: '', o_que: 'lista de projetos da equipa', falta: true });
+  if (rpc.error && /function|does not exist|Could not find/i.test(rpc.error.message)) faltam.push({ m: '0026', ficheiro: 'casota_projetos_equipa.sql', tabela: '', coluna: '', o_que: 'lista de projetos da equipa', falta: true, erro: rpc.error.message });
   return faltam.sort((a, b) => a.m.localeCompare(b.m));
 }

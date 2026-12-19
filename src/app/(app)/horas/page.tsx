@@ -32,14 +32,15 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
 
   const [{ data: pessoas }, { data: projetos }, { data: aliases }, { data: atividades }] = await Promise.all([
     sb.from('pessoa').select('id, nome, perfil').eq('ativo', true).order('nome'),
-    sb.from('projeto').select('id, nome, estado, cor').not('estado', 'in', '(cancelado,concluido)').order('criado_em', { ascending: false }),
+    sb.from('projeto').select('id, nome, estado, cor, fechado_em').neq('estado', 'cancelado').is('fechado_em', null).order('criado_em', { ascending: false }),
     sb.from('projeto_alias').select('texto, projeto_id'),
     sb.from('atividade_interna').select('id, nome, ausencia').order('nome'),
   ]);
   const quem = (pessoas ?? []).find((p) => p.id === quemId) ?? pessoa;
   const aliasPor = new Map<string, string[]>();
   for (const a of aliases ?? []) aliasPor.set(a.projeto_id, [...(aliasPor.get(a.projeto_id) ?? []), a.texto]);
-  const opcoes = (projetos ?? []).map((p) => ({ id: p.id, nome: p.nome, aliases: aliasPor.get(p.id), cor: p.cor as string | null }));
+  // os concluídos (mas não fechados) só aparecem ao procurar pelo nome: ainda pode haver uma edição final
+  const opcoes = (projetos ?? []).map((p) => ({ id: p.id, nome: p.nome, aliases: aliasPor.get(p.id), cor: p.cor as string | null, concluido: p.estado === 'concluido' }));
 
   const cabecalho = (
     <div className="cab">

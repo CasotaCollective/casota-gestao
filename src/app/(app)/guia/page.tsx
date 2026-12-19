@@ -29,7 +29,7 @@ export default async function Guia() {
         <p>Registar as horas todos os dias ou, no máximo, até ao fim da semana. A semana vai de segunda a domingo e conta 35 h.</p>
         <ol><li>Abrir <b>Horas</b>: aparece a semana atual.</li><li>Escolher o dia, o projeto (ou uma categoria interna, como Comercial ou Férias), a fase e as horas (há atalhos de 0,25 h a 7 h).</li>
           <li>Escrever em poucas palavras o que se fez: ajuda a pesquisar mais tarde.</li><li>Carregar em <b>Guardar</b>. Um registo igual no mesmo dia (mesmo projeto e fase) soma-se ao mesmo bloco.</li></ol>
-        <p>Se o projeto não existe, <b>Novo projeto</b> dentro da lista; a app avisa se já houver um parecido. Para corrigir, carregar no bloco. Cada projeto tem uma cor, para se ver de relance o dia; os sócios mudam-na na ficha do projeto ou na Configuração.</p>
+        <p>Se o projeto não existe, <b>Novo projeto</b> dentro da lista; a app avisa se já houver um parecido. Para corrigir, carregar no bloco. Os projetos concluídos não aparecem na lista, mas encontram-se ao escrever o nome (para uma edição final, por exemplo). Cada projeto tem uma cor, para se ver de relance o dia; os sócios mudam-na na ficha do projeto ou na Configuração.</p>
         <p><b>Banco de horas:</b> só conta semanas terminadas; acima das 35 h junta, abaixo desconta, e volta a zero a 1 de janeiro. Cada semana pertence ao ano e ao mês da sua segunda-feira (a semana de 28/12/2026 a 3/1/2027 é de dezembro de 2026, com o feriado de 1 de janeiro). Semanas com horário reduzido para todos, como as de 2 e 9 de fevereiro de 2026 (20 h), estão na Configuração. Acima de 21 h recebe-se 5 €/h ou gozam-se as horas; ao fim de semana há um suplemento de 10 €/h.</p>
       </S>
 
