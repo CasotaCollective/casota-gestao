@@ -1,6 +1,6 @@
 'use server';
 import { revalidatePath } from 'next/cache';
-import { sessao } from '@/lib/sessao';
+import { sessao, sessaoReal } from '@/lib/sessao';
 import { valida } from '@/lib/datas';
 
 const FASES = ['Pré-produção', 'Produção', 'Pós-produção'];
@@ -12,7 +12,7 @@ const limpaErro = (m: string) =>
 export async function registarHoras(f: {
   data: string; horas: number; projetoId?: string | null; atividadeId?: string | null; fase?: string | null; tarefa?: string; pessoaId?: string | null;
 }): Promise<{ ok?: string; erro?: string }> {
-  const { sb, pessoa } = await sessao();
+  const { sb, pessoa } = await sessaoReal();
   if (!pessoa) return { erro: 'Conta sem pessoa associada.' };
   if (!valida(f.data)) return { erro: 'Data inválida.' };
   const horas = Math.round(Number(f.horas) * 100) / 100;
@@ -34,7 +34,7 @@ export async function registarHoras(f: {
 }
 
 export async function editarBloco(id: number, horas: number, tarefa: string): Promise<{ erro?: string }> {
-  const { sb } = await sessao();
+  const { sb } = await sessaoReal();
   const h = Math.round(Number(horas) * 100) / 100;
   if (!(h > 0 && h <= 24)) return { erro: 'Indica entre 0,25 e 24 horas.' };
   const { error, count } = await sb.from('registo_horas')
@@ -46,7 +46,7 @@ export async function editarBloco(id: number, horas: number, tarefa: string): Pr
 }
 
 export async function apagarBloco(id: number): Promise<{ erro?: string }> {
-  const { sb } = await sessao();
+  const { sb } = await sessaoReal();
   const { error } = await sb.from('registo_horas').delete().eq('id', id);
   if (error) return { erro: limpaErro(error.message) };
   revalidatePath('/horas');
@@ -54,7 +54,7 @@ export async function apagarBloco(id: number): Promise<{ erro?: string }> {
 }
 
 export async function criarProjeto(nome: string, forcar: boolean): Promise<{ id?: string; parecidos?: { id: string; nome: string }[]; erro?: string }> {
-  const { sb } = await sessao();
+  const { sb } = await sessaoReal();
   const { data, error } = await sb.rpc('criar_projeto', { p_nome: nome, p_forcar: forcar });
   if (error) return { erro: limpaErro(error.message) };
   revalidatePath('/horas');
@@ -62,7 +62,7 @@ export async function criarProjeto(nome: string, forcar: boolean): Promise<{ id?
 }
 
 export async function criarAtividade(nome: string): Promise<{ id?: string; nome?: string; erro?: string }> {
-  const { sb } = await sessao();
+  const { sb } = await sessaoReal();
   const { data, error } = await sb.rpc('criar_atividade', { p_nome: nome });
   if (error) return { erro: limpaErro(error.message) };
   revalidatePath('/horas');

@@ -13,7 +13,7 @@ const nomeDe = (x: unknown) => (Array.isArray(x) ? x[0]?.nome : (x as { nome?: s
 
 export default async function Horas({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const { sb, pessoa } = await sessao();
+  const { sb, pessoa, verComo } = await sessao();
   if (!pessoa) return null;
   const socio = eSocio(pessoa);
   const hoje = hojeLisboa();
@@ -120,7 +120,7 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
     socio ? movimentos.map((m) => ({ pessoa: quemId, data: m.data, horas: m.horas, tipo: m.tipo }))
       : [{ pessoa: quemId, data: `${ano}-01-01`, horas: num(descontosPrivados), tipo: 'acerto' as const }],   // a colaboradora só vê o total
     quemId, ano, hoje, REGRAS);
-  const proprio = quemId === pessoa.id;
+  const proprio = quemId === pessoa.id && !verComo;   // no «ver como», o sócio regista e corrige em nome da pessoa (fica guardado que foi ele)
   const dataInicial = hoje >= seg && hoje <= dom ? hoje : seg;
 
   return (
@@ -145,7 +145,7 @@ export default async function Horas({ searchParams }: { searchParams: SP }) {
               <div className="dia" key={d}>
                 <div className="dia-cab"><span><b>{nomeDia(d)}</b> <span className="muted small">{curta(d)}{d === hoje ? ' · hoje' : ''}</span></span><span className="n muted">{t ? h(t) : ''}</span></div>
                 {t > 0 && <div className="dia-cores" aria-hidden>{doDia.map((b) => <i key={b.id} style={{ flexGrow: b.horas, background: b.cor ?? 'var(--line)' }} title={`${b.nome} · ${h(b.horas)}`} />)}</div>}
-                {doDia.map((b) => <Bloco key={b.id} b={b} editavel={proprio || socio} />)}
+                {doDia.map((b) => <Bloco key={b.id} b={b} editavel={proprio || socio || verComo} />)}
                 {!doDia.length && !eFds(d) && <div className="muted small">Sem horas.</div>}
               </div>
             );

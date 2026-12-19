@@ -13,7 +13,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
   }
   return (
     <>
-      {verComo && pessoa && <div className="ver-como"><span>A ver a app como <b>{pessoa.nome}</b> ({pessoa.perfil === 'colaboradora' ? 'colaboradora' : pessoa.perfil}). Só ver: nada se altera neste modo. O espaço pessoal de cada um continua privado.</span><a className="btn sm" href="/ver-como?sair=1">Voltar à minha conta ({real?.nome.split(' ')[0]})</a></div>}
+      {verComo && pessoa && <div className="ver-como"><span>A ver a app como <b>{pessoa.nome}</b> ({pessoa.perfil === 'colaboradora' ? 'colaboradora' : pessoa.perfil}). Só ver, exceto as horas, que podes corrigir em nome desta pessoa (fica registado que foste tu). O espaço pessoal continua privado.</span><a className="btn sm" href="/ver-como?sair=1">Voltar à minha conta ({real?.nome.split(' ')[0]})</a></div>}
       <header className="topo"><div className="in">
         <Link href="/" className="marca">Casota <span>· Gestão</span></Link>
         {pessoa && <Nav pendentes={pendentes} socio={eSocio(pessoa)} producao={['socio', 'colaboradora', 'producao'].includes(pessoa.perfil)} />}

@@ -19,11 +19,20 @@ export const sessao = cache(async () => {
   if (real?.perfil === 'socio' && alvoId && alvoId !== real.id) {
     const { data: alvo } = await sb.from('pessoa').select('id, nome, perfil, email').eq('id', alvoId).maybeSingle();
     if (alvo) {
-      if ((await headers()).get('next-action')) throw new Error(`Estás a ver a app como ${alvo.nome}: neste modo não se altera nada. Volta à tua conta no aviso do topo.`);
+      if ((await headers()).get('next-action')) throw new Error(`Estás a ver a app como ${alvo.nome}: neste modo só se alteram as horas. Volta à tua conta no aviso do topo.`);
       return { sb, user, pessoa: alvo as Pessoa, real, verComo: true as const };
     }
   }
   return { sb, user, pessoa: real, real, verComo: false as const };
+});
+
+/** A sessão da própria conta, ignorando o «ver como». Só para as ações das horas: no modo «ver como» um sócio pode corrigir as horas da pessoa que está a ver. */
+export const sessaoReal = cache(async () => {
+  const sb = await supabaseServidor();
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) redirect('/entrar');
+  const { data } = await sb.from('pessoa').select('id, nome, perfil, email').eq('auth_user_id', user.id).maybeSingle();
+  return { sb, user, pessoa: (data ?? null) as Pessoa | null };
 });
 
 export const eSocio = (p: Pessoa | null) => p?.perfil === 'socio';

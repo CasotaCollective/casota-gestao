@@ -28,7 +28,7 @@ export function FecharProjeto({ id, fechado, quem, nota, pode, avisos }: { id: s
   const quando = fechado ? new Intl.DateTimeFormat('pt-PT', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Lisbon' }).format(new Date(fechado)) : '';
   if (fechado) return (
     <span className="fecho-proj">
-      <span className="carimbo" title={nota ?? undefined}>✓ Fechado</span>
+      <span className="carimbo" title={nota ?? undefined}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ marginRight: 5, verticalAlign: -1 }}><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>Fechado</span>
       <span className="small muted">{quando}{quem ? ` · ${quem.split(' ')[0]}` : ''}</span>
       {pode && <button className="lnk small" disabled={p} onClick={() => { if (confirm('Reabrir o projeto? Volta a aparecer nas horas e nos projetos em curso.')) start(async () => { const r = await reabrirProjeto(id); if (r.erro) setErro(r.erro); }); }}>Reabrir</button>}
       {erro && <span className="erro small">{erro}</span>}

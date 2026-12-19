@@ -16,7 +16,7 @@ export function Nav({ pendentes, socio, producao }: { pendentes: number; socio: 
       <span className="grupo" role="group" aria-label="Dia a dia">
         {item('/horas', 'Horas')}
         {item('/despesas', 'Despesas', pendentes > 0 ? <span className="tag warn" style={{ marginLeft: 6 }} title="Despesas sem scan no BizDocs">{pendentes}</span> : null)}
-        {socio && item('/projetos', 'Projetos')}
+        {(socio || producao) && item('/projetos', 'Projetos')}
         {producao && item('/producao', 'Produção')}
         {socio && item('/orcamentos', 'Orçamentos')}
       </span>

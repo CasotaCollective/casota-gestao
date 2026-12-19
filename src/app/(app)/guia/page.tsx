@@ -17,7 +17,7 @@ export default async function Guia() {
         <p>No telemóvel, guardar a página no ecrã principal (Partilhar → Adicionar ao ecrã principal) para abrir como uma app. O menu do topo tem dois grupos: o dia a dia (Horas, Despesas, Projetos, Produção, Orçamentos) e as <b>Finanças</b> (Faturação, Fixas, Exercício); a Configuração está ao lado do Guia. Muda conforme quem entra e, no telemóvel, desliza para o lado.</p>
         <table className="small"><tbody>
           <tr><td><b>Sócios</b></td><td>Tudo: horas de todos, projetos, produção, orçamentos, faturação, despesas, fixas, exercício, ativos e configuração.</td></tr>
-          <tr><td><b>Colaboradora</b></td><td>As suas horas e o saldo do banco, lançar despesas, ver as despesas dos projetos e toda a produção, incluindo as horas por fase e o dinheiro previsto para os gastos de produção. Não vê valores de venda, faturação, resultados nem IRC.</td></tr>
+          <tr><td><b>Colaboradora</b></td><td>As suas horas e o saldo do banco, lançar despesas, ver as despesas dos projetos, a lista de <b>Projetos</b> (horas gastas e previstas, gastos de produção, próxima data) e toda a produção, incluindo as horas por fase e o dinheiro previsto para os gastos de produção. Não vê valores de venda, faturação, resultados nem IRC.</td></tr>
         </tbody></table>
       </S>
 

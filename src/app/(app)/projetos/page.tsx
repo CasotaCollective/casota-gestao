@@ -4,6 +4,7 @@ import { hojeLisboa } from '@/lib/datas';
 import { eur, h } from '@/lib/formato';
 import { palavras, normalizar } from '@/lib/pesquisa';
 import { orcados, numeros, resultado, ESTADO_PROJ } from '@/lib/projetos';
+import { ProjetosEquipa } from './Equipa';
 
 const pct = (x: number | null) => (x === null ? '' : `${Math.round(x * 100)}%`);
 type SP = Promise<{ ano?: string; q?: string; ordem?: string; estado?: string }>;
@@ -11,7 +12,10 @@ type SP = Promise<{ ano?: string; q?: string; ordem?: string; estado?: string }>
 export default async function Projetos({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const { sb, pessoa } = await sessao();
-  if (!eSocio(pessoa)) return <div className="card"><p className="muted">Os números dos projetos só estão disponíveis para os sócios.</p></div>;
+  if (!eSocio(pessoa)) {
+    if (pessoa && ['colaboradora', 'producao'].includes(pessoa.perfil)) return <ProjetosEquipa sb={sb} sp={sp} />;
+    return <div className="card"><p className="muted">Os números dos projetos só estão disponíveis para os sócios.</p></div>;
+  }
   const anoAtual = Number(hojeLisboa().slice(0, 4));
   const ano = sp.ano === 'todos' ? null : Number(sp.ano) || anoAtual;
   const [{ data: projs }, orc, nums] = await Promise.all([
@@ -66,8 +70,8 @@ export default async function Projetos({ searchParams }: { searchParams: SP }) {
               const est = ESTADO_PROJ[p.estado] ?? { nome: p.estado, cls: '' };
               const prev = o?.horas ?? null; const excedido = prev && n ? n.horas > prev : false;
               return (
-                <tr key={p.id}>
-                  <td>{p.cor && <span className="ponto" style={{ background: p.cor }} />}<Link href={`/projetos/${encodeURIComponent(p.id)}`}><b>{p.nome}</b></Link> {p.fechado_em ? <span className="carimbo pequeno">✓ Fechado</span> : <span className={`tag ${est.cls}`}>{est.nome}</span>}
+                <tr key={p.id} className={p.fechado_em ? 'fechado' : undefined}>
+                  <td>{p.cor && <span className="ponto" style={{ background: p.cor }} />}<Link href={`/projetos/${encodeURIComponent(p.id)}`}><b>{p.nome}</b></Link> {p.fechado_em ? <span className="carimbo pequeno"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ marginRight: 5, verticalAlign: -1 }}><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>Fechado</span> : <span className={`tag ${est.cls}`}>{est.nome}</span>}
                     <div className="muted">{[p.id, ((Array.isArray(p.gestor) ? p.gestor[0] : p.gestor) as { nome: string } | null)?.nome ? `gestor: ${((Array.isArray(p.gestor) ? p.gestor[0] : p.gestor) as { nome: string }).nome}` : null, o?.fonte === 'excel' ? 'previsto do Excel' : null, p.exercicio_origem !== ano && ano !== null ? `vem de ${p.exercicio_origem}` : null].filter(Boolean).join(' · ')}</div></td>
                   <td className="r n">{o?.venda != null ? eur(o.venda) : <span className="muted">—</span>}</td>
                   <td className="r n">{eur(n?.faturado ?? 0)}{r.porFaturar > 0.01 && <div className="alerta">falta {eur(r.porFaturar)}</div>}</td>

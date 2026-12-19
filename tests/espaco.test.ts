@@ -43,6 +43,9 @@ describe.runIf(temDados)('espaço pessoal, gestor, fechar projeto e números de 
     expect(JSON.stringify(n)).not.toMatch(/venda|preco|margem/);
     expect((n.linhas as unknown[]).length).toBeGreaterThan(0);
     expect(await como('b', `select * from orcamento_versao limit 1`)).toHaveLength(0);
+    // lista de projetos da equipa: horas de todos (não só as dela), sem valores de venda
+    const res = await como<{ projeto_id: string; horas: string; horas_previstas: string | null; custos_previstos: string | null }>('b', `select * from public.producao_resumo() where projeto_id = '${proj}'`);
+    expect(Number(res[0].horas)).toBeGreaterThan(10); expect(Number(res[0].horas_previstas)).toBeGreaterThan(0); expect(Number(res[0].custos_previstos)).toBeGreaterThan(0);
     // fechar projeto: só sócios ou o gestor
     await expect(como('b', `select public.fechar_projeto('${proj}', null)`)).rejects.toThrow(/gestor/);
     await db.exec(`update projeto set gestor_id = (select id from pessoa where nome = 'Adriana Valente') where id = '${proj}'`);

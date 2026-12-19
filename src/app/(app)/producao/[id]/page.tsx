@@ -19,7 +19,7 @@ export default async function ProducaoProjeto({ params, searchParams }: { params
   return (
     <>
       <div className="cab">
-        <div><div className="small"><Link href="/producao">← Produção</Link></div><h1>{p.nome}</h1><div className="muted small">{p.id}</div></div>
+        <div><div className="small"><Link href="/projetos">← Projetos</Link> · <Link href="/producao">Produção</Link></div><h1>{p.nome}</h1><div className="muted small">{p.id}</div></div>
         <div className="chips">{p.drive_url && <a className="btn sm" href={p.drive_url} target="_blank" rel="noreferrer">Pasta no Drive</a>}</div>
       </div>
       <div className="gestao-proj">
