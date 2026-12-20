@@ -11,13 +11,30 @@ def achar(padrao):
     if not c: raise SystemExit(f'Não encontrei o ficheiro «{padrao}» em {UP}')
     return os.path.basename(c[-1])
 
+CORRIGIR_DESDE = datetime.date(2026, 12, 1)   # só se corrige o mês que ainda não está fechado
+DIAS = {'SEGUNDA': 0, 'TERÇA': 1, 'TERCA': 1, 'QUARTA': 2, 'QUINTA': 3, 'SEXTA': 4, 'SÁBADO': 5, 'SABADO': 5, 'DOMINGO': 6}
+
+def data_certa(r):
+    """Se a data e o dia da semana escrito ao lado não batem (ex.: semana toda lançada com a data de segunda),
+    usa o dia da semana dentro da mesma semana e avisa."""
+    d = r[1].date()
+    dia = DIAS.get(str(r[2] or '').strip().upper())
+    if dia is None or dia == d.weekday(): return d.isoformat()
+    if d < CORRIGIR_DESDE: return d.isoformat()          # meses já fechados e conferidos com o Excel: não se mexe
+    if dia > d.weekday():
+        nova = d + datetime.timedelta(days=dia - d.weekday())
+        print(f'ATENÇÃO · data corrigida pelo dia da semana: {r[0]} {d.isoformat()} ({r[2]}) → {nova.isoformat()} · {r[3]} {r[5]} h')
+        return nova.isoformat()
+    print(f'ATENÇÃO · data e dia da semana não batem (não corrigido): {r[0]} {d.isoformat()} ({r[2]}) · {r[3]} {r[5]} h')
+    return d.isoformat()
+
 def horas(ficheiro):
     wb = openpyxl.load_workbook(f'{UP}/{ficheiro}', read_only=True, data_only=True)
     out = []
     for r in wb['EXPORT_HORAS'].iter_rows(min_row=2, values_only=True):
         if not r or not r[0] or not isinstance(r[1], datetime.datetime): continue
         if str(r[0]).upper().startswith(('TOTAL', 'HORAS POR')): continue
-        out.append({'pessoa': str(r[0]).strip(), 'data': iso(r[1]), 'projeto': (str(r[3]).strip() if r[3] else None),
+        out.append({'pessoa': str(r[0]).strip(), 'data': data_certa(r), 'projeto': (str(r[3]).strip() if r[3] else None),
                     'tarefa': (str(r[4]).strip() if r[4] else None), 'horas': num(r[5]), 'fase': (str(r[6]).strip() if r[6] else None)})
     return out
 
