@@ -40,3 +40,6 @@ begin
 end $$;
 drop trigger if exists horas_apagadas on public.registo_horas;
 create trigger horas_apagadas after delete on public.registo_horas for each row execute function public.horas_apagadas_na_app();
+
+grant select on public.registo_apagado to authenticated;
+grant execute on function public.chave_horas(public.registo_horas) to authenticated;
