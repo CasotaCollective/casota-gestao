@@ -31,13 +31,13 @@ export default async function Guia() {
           <li>Escrever em poucas palavras o que se fez: ajuda a pesquisar mais tarde.</li><li>Carregar em <b>Guardar</b>. Um registo igual no mesmo dia (mesmo projeto e fase) soma-se ao mesmo bloco.</li></ol>
         <p>Se o projeto não existe, <b>Novo projeto</b> dentro da lista; a app avisa se já houver um parecido. Para corrigir, carregar no bloco. Os projetos concluídos não aparecem na lista, mas encontram-se ao escrever o nome (para uma edição final, por exemplo). Cada projeto tem uma cor, para se ver de relance o dia; os sócios mudam-na na ficha do projeto ou na Configuração.</p>
         <p><b>Banco de horas:</b> só conta semanas terminadas; acima das 35 h junta, abaixo desconta, e volta a zero a 1 de janeiro. Cada semana pertence ao ano e ao mês da sua segunda-feira (a semana de 28/12/2026 a 3/1/2027 é de dezembro de 2026, com o feriado de 1 de janeiro). Semanas com horário reduzido para todos, como as de 2 e 9 de fevereiro de 2026 (20 h), estão na Configuração. Acima de 21 h recebe-se 5 €/h ou gozam-se as horas; ao fim de semana há um suplemento de 10 €/h.</p>
+        <p>Horas: escreve à vontade (1,75 · 1:45 · 1h45 · 90m) ou usa os botões +¼, +½, +1… que vão somando. Por baixo aparece o que vai ficar gravado.</p>
       </S>
 
       <S id="despesas" t="Despesas">
         <ol><li><b>Despesas → + Lançar despesa</b>, no próprio dia: data, fornecedor, descrição, valor com IVA e regime de IVA.</li><li>Categoria (há <b>+ Nova categoria…</b>) e projeto, ou despesas gerais.</li>
           <li><b>Como foi pago:</b> pela Casota, por pagar, adiantamento (com o IBAN se for alguém de fora) ou pago por um sócio.</li><li>Carregar em <b>Lançar despesa</b>.</li></ol>
         <p>Os adiantamentos por reembolsar e as despesas por pagar aparecem num aviso no topo das Despesas, com <b>Ver quais</b>; depois de pagar, <b>Marcar reembolsado</b> ou <b>Marcar pago</b> na linha. Depois, enviar o documento para o <b>BizDocs</b> e marcar o scan. O número ao lado de Despesas no menu é quantos faltam. Equipamento que dura vários anos: assinalar <b>pode ser investimento</b>.</p>
-        <p>Horas: escreve à vontade (1,75 · 1:45 · 1h45 · 90m) ou usa os botões +¼, +½, +1… que vão somando. Por baixo aparece o que vai ficar gravado.</p>
         <p>Enganos: <b>Alterar</b> por baixo do número da despesa (sócios e Adriana; nos investimentos, só os sócios). Os sócios e a Adriana podem <b>apagar</b> (investimentos, só os sócios). Uma despesa PAÇO lançada pela Adriana fica «por classificar» até um sócio decidir se é investimento. Se lançares uma despesa com o mesmo dia e o mesmo valor de outra, a app pergunta se é repetida antes de gravar. As que parecem lançadas duas vezes aparecem num aviso no topo das Despesas.</p>
         <p><b>Procurar</b> encontra pelo fornecedor, descrição, categoria ou número, sem ligar a acentos. <b>Exportar Excel</b> descarrega a lista com os filtros escolhidos.</p>
       </S>
