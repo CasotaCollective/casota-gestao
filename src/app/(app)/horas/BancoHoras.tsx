@@ -1,4 +1,5 @@
 'use client';
+import { lerHoras } from '@/lib/lerHoras';
 import { useState, useTransition } from 'react';
 import { EscolherProjeto, type Escolha, type OpcaoProjeto } from '@/components/EscolherProjeto';
 import { EscolherData } from '@/components/EscolherData';
@@ -23,7 +24,7 @@ export function BancoHoras({ ano, saldo, semanas, nSemanas, movimentos, socio, p
   const pagas = movimentos.filter((m) => m.tipo !== 'oferta').reduce((a, m) => a + m.horas, 0);
   const oferecidas = movimentos.filter((m) => m.tipo === 'oferta').reduce((a, m) => a + m.horas, 0);
   const acima = Math.max(0, saldo - limite);
-  const n = (s: string) => Number(s.replace(',', '.'));
+  const n = (s: string) => lerHoras(s);
   const limpar = () => { setHoras(''); setTexto(''); setProj(null); setErro(''); setAberto('detalhe'); };
 
   const guardar = () => start(async () => {

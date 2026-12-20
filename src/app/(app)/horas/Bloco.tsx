@@ -1,4 +1,5 @@
 'use client';
+import { lerHoras, mostrarHoras } from '@/lib/lerHoras';
 import { useState, useTransition } from 'react';
 import { editarBloco, apagarBloco } from './actions';
 
@@ -10,7 +11,7 @@ export function Bloco({ b, editavel }: { b: { id: number; nome: string; fase: st
   const [pendente, start] = useTransition();
 
   const guardar = () => start(async () => {
-    const r = await editarBloco(b.id, Number(horas.replace(',', '.')), tarefa);
+    const r = await editarBloco(b.id, lerHoras(horas), tarefa);
     if (r.erro) setErro(r.erro); else { setErro(''); setEdit(false); }
   });
   const apagar = () => { if (confirm('Apagar este bloco de horas?')) start(async () => { const r = await apagarBloco(b.id); if (r.erro) setErro(r.erro); }); };
@@ -30,6 +31,7 @@ export function Bloco({ b, editavel }: { b: { id: number; nome: string; fase: st
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <span className="small muted">Horas</span>
             <input inputMode="decimal" value={horas} onChange={(e) => setHoras(e.target.value)} style={{ width: 90 }} />
+            {horas && <span className={`small ${lerHoras(horas) > 0 ? 'muted' : 'erro'}`}>{lerHoras(horas) > 0 ? `= ${mostrarHoras(lerHoras(horas))}` : 'ex.: 1,75 ou 1:45'}</span>}
           </div>
           <textarea rows={3} value={tarefa} onChange={(e) => setTarefa(e.target.value)} placeholder="O que fizeste" />
           <div style={{ display: 'flex', gap: 8 }}>
