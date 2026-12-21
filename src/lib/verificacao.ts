@@ -34,7 +34,7 @@ export async function verificarDados(sb: SupabaseClient): Promise<Verificacao[]>
     sb.from('fatura').select('id, base, classificacao, fatura_projeto(valor)').eq('anulada', false).gte('data', `${ano - 1}-01-01`),
     sb.from('despesa').select('id, descricao').eq('tratamento', 'investimento').eq('por_rever', false),
     sb.from('ativo').select('id, descricao, valor, vida_anos, inicio, despesa_id'),
-    sb.from('projeto').select('id, nome, estado, fechado_em').in('estado', ['concluido', 'cancelado']),
+    sb.from('projeto').select('id, nome, estado, fechado_em').not('fechado_em', 'is', null),
     sb.from('registo_horas').select('pessoa_id, data, horas, projeto_id, pessoa:pessoa!registo_horas_pessoa_id_fkey(nome), atividade_interna(ausencia)').gte('data', menosDias(60)).limit(5000),
     sb.from('despesa').select('id, data, total, fornecedor_texto, descricao').gte('data', menosDias(120)).limit(5000),
   ]);
@@ -54,11 +54,16 @@ export async function verificarDados(sb: SupabaseClient): Promise<Verificacao[]>
   const ativosMal = (ativos.data ?? []).filter((a) => !(Number(a.valor) > 0) || !(Number(a.vida_anos) > 0) || !a.inicio);
   if (ativosMal.length) out.push({ nivel: 'erro', texto: `${ativosMal.length} ${ativosMal.length === 1 ? 'ativo' : 'ativos'} sem valor, vida útil ou data`, href: '/exercicio/ativos', detalhe: ativosMal.map((a) => a.id).join(', ') });
 
-  // projetos concluídos com horas recentes
-  const recentes = new Map<string, number>();
-  for (const h of horas.data ?? []) if (h.projeto_id && h.data >= menosDias(21)) recentes.set(h.projeto_id, (recentes.get(h.projeto_id) ?? 0) + Number(h.horas));
-  const parados = (projs.data ?? []).filter((p) => recentes.has(p.id));
-  if (parados.length) out.push({ nivel: 'aviso', texto: `${parados.length} ${parados.length === 1 ? 'projeto concluído ou cancelado com horas' : 'projetos concluídos ou cancelados com horas'} nas últimas 3 semanas`, href: '/projetos?ano=todos', detalhe: parados.map((p) => `${p.nome} (${recentes.get(p.id)} h)`).join(' · ') });
+  // projetos fechados (carimbo «FECHADO») com horas em dias depois do fecho: alguém registou num projeto já fechado
+  // (concluído não chega: é normal um projeto concluído ter horas das últimas semanas, até ser fechado)
+  const fechoDe = new Map((projs.data ?? []).map((p) => [p.id, String(p.fechado_em).slice(0, 10)]));
+  const depois = new Map<string, number>();
+  for (const h of horas.data ?? []) {
+    const f = h.projeto_id ? fechoDe.get(h.projeto_id) : undefined;
+    if (f && h.data > f) depois.set(h.projeto_id!, (depois.get(h.projeto_id!) ?? 0) + Number(h.horas));
+  }
+  const parados = (projs.data ?? []).filter((p) => depois.has(p.id));
+  if (parados.length) out.push({ nivel: 'aviso', texto: `${parados.length} ${parados.length === 1 ? 'projeto fechado com horas registadas depois do fecho' : 'projetos fechados com horas registadas depois do fecho'}`, href: '/projetos?ano=todos', detalhe: parados.map((p) => `${p.nome} (${depois.get(p.id)} h depois de ${fechoDe.get(p.id)!.split('-').reverse().join('/')})`).join(' · ') });
 
   // horas: dias com mais de 16 h de trabalho (sem contar férias e feriados): provável duplicado
   const porDia = new Map<string, { nome: string; data: string; h: number }>();

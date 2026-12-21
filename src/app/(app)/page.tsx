@@ -63,7 +63,7 @@ export default async function Inicio() {
   const porAtribuir = (faturas ?? []).filter((f) => f.classificacao === 'projeto' && f.data >= `${ano}-01-01` && !((f.fatura_projeto ?? []) as unknown[]).length);
 
   const alertas: Alerta[] = [];
-  for (const x of (await verificarDados(sb)).filter((v) => v.nivel === 'erro' || /concluído|16 h|duplicad/.test(v.texto))) alertas.push({ nivel: x.nivel === 'erro' ? 'warn' : 'info', texto: <><b>{x.texto}.</b>{x.detalhe ? <> {x.detalhe}</> : null}</>, href: x.href, acao: 'Ver' });
+  for (const x of (await verificarDados(sb)).filter((v) => v.nivel === 'erro' || /depois do fecho|16 h|duplicad/.test(v.texto))) alertas.push({ nivel: x.nivel === 'erro' ? 'warn' : 'info', texto: <><b>{x.texto}.</b>{x.detalhe ? <> {x.detalhe}</> : null}</>, href: x.href, acao: 'Ver' });
   for (const x of await migracoesEmFalta(sb)) alertas.push({ nivel: 'warn', texto: <><b>Falta correr no Supabase a migração {x.m}</b> ({x.o_que}): ficheiro {x.ficheiro}.</>, href: '/configuracao#base', acao: 'Ver' });
   if (semScan) alertas.push({ nivel: 'warn', texto: <><b>{semScan} {semScan === 1 ? 'despesa' : 'despesas'} sem scan no BizDocs</b>: a contabilidade precisa dos documentos.</>, href: '/despesas?scan=pendente', acao: 'Ver' });
   const fechoEmFalta = mesAnterior >= PRIMEIRO_MES_APP ? equipa.filter((p) => !(fechos ?? []).some((f) => f.pessoa_id === p.id)) : [];
