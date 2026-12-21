@@ -183,12 +183,11 @@ begin;
 {PROJETOS_NOVOS}
 create temp table imp_manter on commit drop as
 select id from despesa where (id like 'MIG-%' or id like 'DESP%') and editado_na_app is not null;
+-- as fichas de ativo ligadas a despesas do Excel ficam; só se desliga e volta a ligar no fim (este ficheiro pode correr sozinho)
 create temp table imp_ligacoes on commit drop as
-select id as ativo, despesa_id from ativo where (criado_por is not null or editado_na_app is not null)
-  and despesa_id in (select id from despesa where (id like 'MIG-%' or id like 'DESP%') and id not in (select id from imp_manter));
+select id as ativo, despesa_id from ativo
+where despesa_id in (select id from despesa where (id like 'MIG-%' or id like 'DESP%') and id not in (select id from imp_manter));
 update ativo set despesa_id = null where id in (select ativo from imp_ligacoes);
-delete from ativo where criado_por is null and editado_na_app is null
-  and despesa_id in (select id from despesa where (id like 'MIG-%' or id like 'DESP%') and id not in (select id from imp_manter));
 delete from despesa where (id like 'MIG-%' or id like 'DESP%') and id not in (select id from imp_manter);
 
 insert into pessoa_externa (nome)
