@@ -83,7 +83,10 @@ export function NovaDespesaForm({ podeApagar = false, hoje, socio, euId, projeto
         }
         if (r.erro) setErro(r.erro); else { router.push(inicial ? `/despesas?alterada=${r.id}` : `/despesas?ok=${r.id}`); router.refresh(); }
       } catch (e) {
-        setErro(`Não foi possível gravar (${e instanceof Error ? e.message : String(e)}). Tira uma captura e envia ao Miguel.`);
+        const m = e instanceof Error ? e.message : String(e);
+        setErro(/server action|failed to fetch|network/i.test(m)
+          ? 'A app foi atualizada entretanto ou a ligação falhou. Recarrega a página (os campos ficam por preencher outra vez) e volta a lançar.'
+          : `Não foi possível gravar (${m}). Tira uma captura e envia ao Miguel.`);
       }
     });
   }

@@ -3,10 +3,12 @@ import { useEffect, useState } from 'react';
 
 export default function Erro({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const [verComo, setVerComo] = useState(false);
+  const atualizada = /server action|loading chunk|chunkloaderror|failed to fetch dynamically/i.test(error.message ?? '');
   useEffect(() => { setVerComo(document.cookie.split('; ').some((c) => c.startsWith('ver_como='))); }, []);
   return (
     <div className="card">
-      <h1>{verComo ? 'Só ver' : 'Algo correu mal'}</h1>
+      <h1>{verComo ? 'Só ver' : atualizada ? 'A app foi atualizada' : 'Algo correu mal'}</h1>
+      {atualizada && !verComo && <p>Publicámos uma versão nova enquanto tinhas esta página aberta. <button className="btn sm pri" onClick={() => window.location.reload()}>Recarregar a página</button></p>}
       <p className="muted">{verComo ? 'Estás a ver a app como outra pessoa: neste modo só se podem alterar as horas.' : 'Tenta outra vez. Se voltar a acontecer, tira uma captura de ecrã e envia ao Miguel.'}</p>
       {!verComo && (
         <details className="small muted" open>
