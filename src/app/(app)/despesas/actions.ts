@@ -91,6 +91,11 @@ async function perguntaRepetida({ sb }: Sessao, d: NovaDespesa, exceto?: string)
 }
 
 export async function novaDespesa(d: NovaDespesa): Promise<{ id?: string; erro?: string; repetida?: string }> {
+  try { return await novaDespesaSemRede(d); }
+  catch (e) { console.error('novaDespesa', e); return { erro: `Erro ao gravar: ${e instanceof Error ? e.message : String(e)}` }; }
+}
+
+async function novaDespesaSemRede(d: NovaDespesa): Promise<{ id?: string; erro?: string; repetida?: string }> {
   const s = await sessao();
   const repetida = await perguntaRepetida(s, d);
   if (repetida) return { repetida };
@@ -103,6 +108,11 @@ export async function novaDespesa(d: NovaDespesa): Promise<{ id?: string; erro?:
 }
 
 export async function editarDespesa(id: string, d: NovaDespesa): Promise<{ id?: string; erro?: string; repetida?: string }> {
+  try { return await editarDespesaSemRede(id, d); }
+  catch (e) { console.error('editarDespesa', e); return { erro: `Erro ao gravar: ${e instanceof Error ? e.message : String(e)}` }; }
+}
+
+async function editarDespesaSemRede(id: string, d: NovaDespesa): Promise<{ id?: string; erro?: string; repetida?: string }> {
   const s = await sessao();
   const { sb, pessoa } = s;
   if (!pessoa) return { erro: 'Conta sem pessoa associada.' };

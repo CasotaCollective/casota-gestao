@@ -66,21 +66,25 @@ export function NovaDespesaForm({ podeApagar = false, hoje, socio, euId, projeto
     e.preventDefault(); setErro('');
     if (tipo !== 'suportado_por_socio' && !projeto && !geral) { setErro('Escolhe o projeto, ou marca «Despesa geral».'); return; }
     start(async () => {
-      const dados = {
-        data, descricao, fornecedor, total: n(total), regime, custoManual: regime === REGIME_MANUAL ? n(manual) : null,
-        categoria: categoria === '__nova__' ? novaCat : categoria, categoriaNova: categoria === '__nova__', tipo,
-        projetoId: tipo === 'suportado_por_socio' || geral ? null : projeto?.id ?? null, investimento, anos: investimento ? Number(anos) : null,
-        pagoPorPessoa: tipo === 'suportado_por_socio' || (tipo === 'adiantamento' && !externo) ? quem : null,
-        externoId: tipo === 'adiantamento' && externo && externo !== 'novo' ? externo : null,
-        externoNome: extNome, externoIban: extIban, scan, possivelInvestimento: possivel,
-      };
-      const gravar = (x: typeof dados & { confirmarRepetida?: boolean }) => inicial ? editarDespesa(inicial.id, x) : novaDespesa(x);
-      let r = await gravar(dados);
-      if (r.repetida) {
-        if (!confirm(r.repetida)) { setErro(inicial ? 'Não foi gravada.' : 'Não foi gravada: já estava lançada.'); return; }
-        r = await gravar({ ...dados, confirmarRepetida: true });
+      try {
+        const dados = {
+          data, descricao, fornecedor, total: n(total), regime, custoManual: regime === REGIME_MANUAL ? n(manual) : null,
+          categoria: categoria === '__nova__' ? novaCat : categoria, categoriaNova: categoria === '__nova__', tipo,
+          projetoId: tipo === 'suportado_por_socio' || geral ? null : projeto?.id ?? null, investimento, anos: investimento ? Number(anos) : null,
+          pagoPorPessoa: tipo === 'suportado_por_socio' || (tipo === 'adiantamento' && !externo) ? quem : null,
+          externoId: tipo === 'adiantamento' && externo && externo !== 'novo' ? externo : null,
+          externoNome: extNome, externoIban: extIban, scan, possivelInvestimento: possivel,
+        };
+        const gravar = (x: typeof dados & { confirmarRepetida?: boolean }) => inicial ? editarDespesa(inicial.id, x) : novaDespesa(x);
+        let r = await gravar(dados);
+        if (r.repetida) {
+          if (!confirm(r.repetida)) { setErro(inicial ? 'Não foi gravada.' : 'Não foi gravada: já estava lançada.'); return; }
+          r = await gravar({ ...dados, confirmarRepetida: true });
+        }
+        if (r.erro) setErro(r.erro); else { router.push(inicial ? `/despesas?alterada=${r.id}` : `/despesas?ok=${r.id}`); router.refresh(); }
+      } catch (e) {
+        setErro(`Não foi possível gravar (${e instanceof Error ? e.message : String(e)}). Tira uma captura e envia ao Miguel.`);
       }
-      if (r.erro) setErro(r.erro); else { router.push(inicial ? `/despesas?alterada=${r.id}` : `/despesas?ok=${r.id}`); router.refresh(); }
     });
   }
 
