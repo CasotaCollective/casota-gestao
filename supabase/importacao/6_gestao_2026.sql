@@ -172,10 +172,11 @@ select id, descricao, valor::numeric, vida::numeric, inicio::date, acum::numeric
 ('GEST-20261217-154339-1B719301', 'Desumidificador Pro Breeze', 161.98, 3.0, '2026-12-01', null, false, true),
 ('GEST-20261218-150505-1FC1738E', 'Discos Seagate NAS', 2663.82, 4.0, '2026-12-18', null, false, true),
 ('GEST-20261218-181528-D84ACDED', 'Baterias Hawk-woods e blackmagic', 459.0, 3.0, '2026-12-17', null, false, true)
-) as v(id, descricao, valor, vida, inicio, acum, socio, prov) where v.id not in (select id from at_manter);
+) as v(id, descricao, valor, vida, inicio, acum, socio, prov) where v.id not in (select id from at_manter)
+  and v.id not in (select chave from registo_apagado where tabela = 'ativo');   -- apagados ou passados a custo na app não voltam
 insert into amortizacao_confirmada (ativo_id, exercicio, valor)
 select v.id, 2026, v.valor::numeric from (values (null::text, null::numeric)) as v(id, valor)
-where v.id is not null and v.id not in (select id from at_manter) on conflict do nothing;
+where v.id is not null and v.id not in (select id from at_manter) and exists (select 1 from ativo x where x.id = v.id) on conflict do nothing;
 update ativo a set despesa_id = v.despesa from (values ('2026.00026', 'MIG-0017'), ('GEST-MAQUINA-CAFE', 'MIG-0060'), ('GEST-PACO-MIG-0061', 'MIG-0061'), ('GEST-PACO-MIG-0064', 'MIG-0064'), ('GEST-PACO-MIG-0068', 'MIG-0068'), ('2026.00019', 'MIG-0069'), ('2026.00018', 'MIG-0071'), ('GEST-PACO-MIG-0095', 'MIG-0095'), ('GEST-PACO-MIG-0134', 'MIG-0134'), ('GEST-PACO-MIG-0144', 'MIG-0144'), ('GEST-PACO-MIG-0155', 'MIG-0155'), ('GEST-EQUIPAMENTO-MIG-0055', 'MIG-0055'), ('GEST-EQUIPAMENTO-MIG-0056', 'MIG-0056'), ('GEST-EQUIPAMENTO-MIG-0058', 'MIG-0058'), ('GEST-PACO-DESP-965871D7', 'DESP-965871D7'), ('GEST-PACO-DESP-CD67C596', 'DESP-CD67C596')) as v(ativo, despesa)
 where a.id = v.ativo and a.id not in (select id from at_manter) and exists (select 1 from despesa d where d.id = v.despesa) and not exists (select 1 from ativo x where x.despesa_id = v.despesa);
 

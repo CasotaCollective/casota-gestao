@@ -296,10 +296,11 @@ delete from ativo where id in ({', '.join(q(a[0]) for a in at_rows)}) and id not
 insert into ativo (id, descricao, valor, vida_anos, inicio, acumulada_toc_inicial, suportado_por_socio, provisorio)
 select id, descricao, valor::numeric, vida::numeric, inicio::date, acum::numeric, socio::boolean, prov::boolean from (values
 {valores([a[:8] for a in at_rows])}
-) as v(id, descricao, valor, vida, inicio, acum, socio, prov) where v.id not in (select id from at_manter);
+) as v(id, descricao, valor, vida, inicio, acum, socio, prov) where v.id not in (select id from at_manter)
+  and v.id not in (select chave from registo_apagado where tabela = 'ativo');   -- apagados ou passados a custo na app não voltam
 insert into amortizacao_confirmada (ativo_id, exercicio, valor)
 select v.id, 2026, v.valor::numeric from (values {', '.join('(' + q(a[0]) + ', ' + q(a[8]) + ')' for a in at_rows if a[8] is not None) or "(null::text, null::numeric)"}) as v(id, valor)
-where v.id is not null and v.id not in (select id from at_manter) on conflict do nothing;
+where v.id is not null and v.id not in (select id from at_manter) and exists (select 1 from ativo x where x.id = v.id) on conflict do nothing;
 update ativo a set despesa_id = v.despesa from (values {', '.join('(' + q(c) + ', ' + q(d) + ')' for c, d in ligacoes) or "(null::text, null::text)"}) as v(ativo, despesa)
 where a.id = v.ativo and a.id not in (select id from at_manter) and exists (select 1 from despesa d where d.id = v.despesa) and not exists (select 1 from ativo x where x.despesa_id = v.despesa);
 

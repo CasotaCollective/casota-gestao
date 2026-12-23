@@ -59,6 +59,23 @@ export async function apagarAtivo(id: string): Promise<{ erro?: string }> {
   } catch (e) { return { erro: (e as Error).message }; }
 }
 
+/** O bem deixa de ser investimento: a ficha sai e a despesa ligada passa a custo corrente (conta inteira no ano da compra). */
+export async function passarACusto(id: string): Promise<{ erro?: string }> {
+  try {
+    const { sb } = await socio();
+    const { data: a } = await sb.from('ativo').select('id, despesa_id').eq('id', id).maybeSingle();
+    if (!a) return { erro: 'Ativo não encontrado.' };
+    if (!a.despesa_id) return { erro: 'Este bem não está ligado a nenhuma despesa. Primeiro liga-o à despesa da compra (Editar › Despesa ligada) e depois passa-o a custo direto.' };
+    const { error: e1 } = await sb.from('despesa').update({ tratamento: 'corrente', anos_amortizacao: null, possivel_investimento: false }).eq('id', a.despesa_id);
+    if (e1) return { erro: e1.message };
+    await sb.from('amortizacao_confirmada').delete().eq('ativo_id', id);
+    const { error: e2 } = await sb.from('ativo').delete().eq('id', id);
+    if (e2) return { erro: e2.message };
+    revalidatePath('/despesas', 'layout');
+    return fim(null);
+  } catch (e) { return { erro: (e as Error).message }; }
+}
+
 // ---------- documentos da contabilidade ----------
 export async function guardarDocumento(d: { id?: number; exercicio: number; tipo: string; data: string; nome: string | null; caminho: string | null; valores: Record<string, number>; notas: string }): Promise<{ erro?: string }> {
   try {
