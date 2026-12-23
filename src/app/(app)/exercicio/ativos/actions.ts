@@ -60,19 +60,32 @@ export async function apagarAtivo(id: string): Promise<{ erro?: string }> {
 }
 
 /** O bem deixa de ser investimento: a ficha sai e a despesa ligada passa a custo corrente (conta inteira no ano da compra). */
-export async function passarACusto(id: string): Promise<{ erro?: string }> {
+export async function passarACusto(id: string): Promise<{ erro?: string; despesa?: string }> {
   try {
     const { sb } = await socio();
-    const { data: a } = await sb.from('ativo').select('id, despesa_id').eq('id', id).maybeSingle();
+    const { data: a } = await sb.from('ativo').select('id, descricao, valor, inicio, despesa_id, suportado_por_socio').eq('id', id).maybeSingle();
     if (!a) return { erro: 'Ativo não encontrado.' };
-    if (!a.despesa_id) return { erro: 'Este bem não está ligado a nenhuma despesa. Primeiro liga-o à despesa da compra (Editar › Despesa ligada) e depois passa-o a custo direto.' };
-    const { error: e1 } = await sb.from('despesa').update({ tratamento: 'corrente', anos_amortizacao: null, possivel_investimento: false }).eq('id', a.despesa_id);
-    if (e1) return { erro: e1.message };
+    let despesaId = a.despesa_id as string | null;
+    if (despesaId) {
+      const { error } = await sb.from('despesa').update({ tratamento: 'corrente', anos_amortizacao: null, possivel_investimento: false }).eq('id', despesaId);
+      if (error) return { erro: error.message };
+    } else {
+      // bem lançado só na Gestão (sem despesa): cria a despesa corrente com o valor da ficha
+      if (a.suportado_por_socio) return { erro: 'Este bem foi pago por um sócio e não tem despesa. Lança a despesa PAÇO em Despesas (sem marcar investimento) e depois apaga esta ficha.' };
+      const { data: nova, error } = await sb.from('despesa').insert({
+        data: a.inicio, descricao: a.descricao, total: a.valor, custo_liquido: a.valor, regime_iva: 'Misto / manual', categoria: 'Equipamento',
+        tratamento: 'corrente', tipo: 'pago_pela_casota', projeto_id: null, scan_bizdocs: false,
+        observacoes: `Passado a custo direto a partir do ativo ${a.id} (lançado só na Gestão).`,
+      }).select('id').single();
+      if (error) return { erro: error.message };
+      despesaId = nova.id;
+    }
     await sb.from('amortizacao_confirmada').delete().eq('ativo_id', id);
     const { error: e2 } = await sb.from('ativo').delete().eq('id', id);
     if (e2) return { erro: e2.message };
     revalidatePath('/despesas', 'layout');
-    return fim(null);
+    revalidatePath('/exercicio', 'layout');
+    return { despesa: despesaId ?? undefined };
   } catch (e) { return { erro: (e as Error).message }; }
 }
 

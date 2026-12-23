@@ -36,7 +36,11 @@ describe.runIf(temDados)('passagem para a app: as reimportações nunca apagam o
     // passar a custo direto um ativo do Excel ligado a uma despesa: a ficha sai e não volta na importação
     const custo = (await db.query<any>(`select a.id, a.despesa_id from ativo a join despesa d on d.id = a.despesa_id where a.criado_por is null and a.editado_na_app is null order by a.id limit 1`)).rows[0];
     await comoMiguel(`update despesa set tratamento = 'corrente', anos_amortizacao = null where id = '${custo.despesa_id}';
-      delete from amortizacao_confirmada where ativo_id = '${custo.id}'; delete from ativo where id = '${custo.id}';`);
+      delete from amortizacao_confirmada where ativo_id = '${custo.id}'; delete from ativo where id = '${custo.id}';
+      insert into despesa (data, descricao, total, custo_liquido, regime_iva, categoria, tratamento, tipo, projeto_id, scan_bizdocs, observacoes)
+        values ('2026-12-17', 'Baterias Hawk-woods e blackmagic', 459, 459, 'Misto / manual', 'Equipamento', 'corrente', 'pago_pela_casota', null, false, 'Passado a custo direto a partir do ativo GEST-20261218-181528-D84ACDED');
+      delete from ativo where id = 'GEST-20261218-181528-D84ACDED';`);
+    expect(Number(await um(`select count(*) from ativo where id = 'GEST-20261218-181528-D84ACDED'`))).toBe(0);
     await comoMiguel(`
       update despesa set descricao = 'corrigida na app', categoria = 'Outros' where id = '${despesa}';
       update ativo set provisorio = false, notas = 'confirmado na app' where id = '${ativo}';
@@ -47,7 +51,7 @@ describe.runIf(temDados)('passagem para a app: as reimportações nunca apagam o
         values ('D-2026-9001', '2026-12-22', 'despesa nova na app', 10, 'Sem IVA / Isento', 10, 'Outros', 'corrente', 'pago_pela_casota', true);
       delete from despesa where id = '${apagada}';
       delete from registo_horas where id = ${blocoApagado.id};`);
-    expect(Number(await um(`select count(*) from registo_apagado`))).toBe(3);   // despesa, bloco de horas e o ativo passado a custo
+    expect(Number(await um(`select count(*) from registo_apagado`))).toBe(4);   // despesa, bloco de horas e os dois ativos passados a custo
     expect(await um(`select editado_na_app is not null from despesa where id = '${despesa}'`)).toBe(true);
 
     // reimportação (como em janeiro)
@@ -62,6 +66,8 @@ describe.runIf(temDados)('passagem para a app: as reimportações nunca apagam o
     expect(Number(await um(`select count(*) from registo_horas where tarefa = 'na app' and data = '2026-12-22'`))).toBe(1);
     expect(Number(await um(`select count(*) from despesa where id = 'D-2026-9001'`))).toBe(1);
     expect(Number(await um(`select count(*) from ativo where id = '${custo.id}'`))).toBe(0);
+    expect(Number(await um(`select count(*) from ativo where id = 'GEST-20261218-181528-D84ACDED'`))).toBe(0);
+    expect(Number(await um(`select count(*) from despesa where descricao = 'Baterias Hawk-woods e blackmagic' and tratamento = 'corrente'`))).toBe(1);
     expect(String(await um(`select tratamento from despesa where id = '${custo.despesa_id}'`))).toBe('corrente');
     // o que foi apagado na app não volta
     expect(Number(await um(`select count(*) from despesa where id = '${apagada}'`))).toBe(0);

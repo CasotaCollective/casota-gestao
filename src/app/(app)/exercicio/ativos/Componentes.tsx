@@ -65,7 +65,7 @@ export function AcoesAtivo({ a, ano, despesas, hoje }: { a: DadosAtivo & { id: s
           : <button className="lnk muted" disabled={p} onClick={() => correr(() => confirmarAtivo(a.id, true))}>Voltar a provisório</button>}
         <button className="lnk" onClick={() => setModo(modo === 'conf' ? '' : 'conf')}>Amortização {ano} da contabilidade</button>
         <button className="lnk" onClick={() => setModo(modo === 'abate' ? '' : 'abate')}>{a.abate ? 'Venda/abate' : 'Vender ou abater'}</button>
-        <button className="lnk" disabled={p} onClick={() => { if (confirm(`Passar «${a.descricao}» a custo direto?\n\nDeixa de ser investimento: a ficha do ativo sai e a despesa${a.despesaId ? ` ${a.despesaId}` : ''} passa a contar inteira como custo no ano da compra (${a.inicio.slice(0, 4)}), em vez de ser amortizada.`)) correr(() => passarACusto(a.id)); }}>Passar a custo direto</button>
+        <button className="lnk" disabled={p} onClick={() => { if (confirm(`Passar «${a.descricao}» a custo direto?\n\nDeixa de ser investimento: a ficha do ativo sai e ${a.despesaId ? `a despesa ${a.despesaId} passa` : `é criada uma despesa geral de ${a.valor} € (o valor da ficha), que passa`} a contar inteira como custo no ano da compra (${a.inicio.slice(0, 4)}), em vez de ser amortizada.`)) correr(() => passarACusto(a.id)); }}>Passar a custo direto</button>
         <button className="lnk erro" disabled={p} onClick={() => { if (confirm(`Apagar o ativo «${a.descricao}»? Usar só se foi lançado por engano (para um bem vendido, usar «Vender ou abater»).`)) correr(() => apagarAtivo(a.id)); }}>Apagar</button>
       </div>
       {modo === 'conf' && (
