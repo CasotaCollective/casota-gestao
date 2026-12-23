@@ -11,6 +11,10 @@ import { criarProjeto } from '../../horas/actions';
 
 const n = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 
+// «Despesas gerais» aparece no topo da lista de projetos (como no Excel); por dentro é uma despesa sem projeto
+const GERAL: OpcaoProjeto = { id: '__geral__', nome: 'DESPESAS GERAIS (sem projeto)', aliases: ['geral', 'gerais', 'despesa geral', 'despesas gerais', 'casota'] };
+const ESCOLHA_GERAL: Escolha = { tipo: 'projeto', id: GERAL.id, nome: GERAL.nome };
+
 export interface DespesaInicial {
   id: string; data: string; descricao: string; fornecedor: string; total: number; regime: string; custo: number; categoria: string;
   tipo: TipoPag; projeto: Escolha; investimento: boolean; anos: number | null; pagoPorPessoa: string | null; externoId: string | null;
@@ -64,7 +68,7 @@ export function NovaDespesaForm({ podeApagar = false, hoje, socio, euId, projeto
 
   function guardar(e: React.FormEvent) {
     e.preventDefault(); setErro('');
-    if (tipo !== 'suportado_por_socio' && !projeto && !geral) { setErro('Escolhe o projeto, ou marca «Despesa geral».'); return; }
+    if (tipo !== 'suportado_por_socio' && !projeto && !geral) { setErro('Escolhe o projeto, ou «DESPESAS GERAIS» no topo da lista.'); return; }
     start(async () => {
       try {
         const dados = {
@@ -159,10 +163,9 @@ export function NovaDespesaForm({ podeApagar = false, hoje, socio, euId, projeto
       ) : (
         <div style={{ display: 'grid', gap: 6 }}>
           <div className="small muted">Projeto</div>
-          {!geral && <EscolherProjeto projetos={projetos} atividades={[]} comAtividades={false} valor={projeto} onChange={setProjeto} criar={criarProjeto} />}
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--ink)', fontSize: 14 }}>
-            <input type="checkbox" checked={geral} onChange={(e) => setGeral(e.target.checked)} style={{ width: 'auto' }} /> Despesa geral da Casota (sem projeto)
-          </label>
+          <EscolherProjeto projetos={[GERAL, ...projetos]} atividades={[]} comAtividades={false} valor={geral ? ESCOLHA_GERAL : projeto} criar={criarProjeto}
+            onChange={(e) => { if (e?.id === GERAL.id) { setGeral(true); setProjeto(null); } else { setGeral(false); setProjeto(e); } }} />
+          <div className="small muted">{geral ? 'Despesa geral da Casota: sem projeto e sem reembolso.' : 'Para uma despesa sem projeto, escolhe «DESPESAS GERAIS» no topo da lista.'}</div>
         </div>
       )}
 
